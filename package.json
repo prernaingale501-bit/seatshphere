@@ -5,6 +5,7 @@
     "test": "playwright test",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:pages": "tsc --noEmit && vite build --mode github-pages",
     "preview": "vite preview"
   },
   "type": "module",

@@ -2,6 +2,8 @@
 
 [Public GitHub repository](https://github.com/prernaingale501-bit/seatshphere)
 
+[Live demo](https://prernaingale501-bit.github.io/seatshphere/)
+
 SeatSphere brings movie discovery, cinema comparison and simulated ticket booking into one React application. The initial Mumbai view covers Mumbai, Thane and Navi Mumbai. All listings, bookings, payments, alerts and seat scores are demo data or simulations.
 
 ## Run locally
