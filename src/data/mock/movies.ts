@@ -1,5 +1,6 @@
 import type { Movie } from '../../types'
 import { day } from '../../utils/format'
+const artBase = `${import.meta.env.BASE_URL}art/`
 const titles = [
   ['The Last Horizon','Sci-fi','Adventure','An engineer ventures beyond a dying planet and discovers a signal that could change humanity’s future.'],
   ['Shadow Protocol','Action','Thriller','A former intelligence officer follows a trail of intercepted messages across a city that has erased his past.'],
@@ -19,5 +20,5 @@ export const movies:Movie[] = titles.map(([title,g1,g2,story],i) => ({
   synopsis:story ?? `In ${title}, two strangers cross paths just as their lives begin to change, setting in motion a choice neither expected.`,
   cast:[['Aarav Sen','Mira Joshi','Dev Kapur'],['Kabir Rao','Tara Mehta','Neil Sethi'],['Ira Desai','Nikhil Shah','Anya Roy']][i%3],
   director:['Rohan Iyer','Leena Rao','Sana Khanna','Arjun Mehta'][i%4],
-  poster:'/art/poster-'+(i%6+1)+'.jpg',banner:i===0?'/art/horizon.jpg':'/art/poster-'+(i%6+1)+'.jpg',popularity:100-i*3,upcoming:i>=16,
+  poster:artBase+'poster-'+(i%6+1)+'.jpg',banner:i===0?artBase+'horizon.jpg':artBase+'poster-'+(i%6+1)+'.jpg',popularity:100-i*3,upcoming:i>=16,
 }))
