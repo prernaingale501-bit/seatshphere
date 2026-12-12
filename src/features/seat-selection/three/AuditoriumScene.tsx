@@ -1,6 +1,6 @@
 import { useThree } from '@react-three/fiber'
 import { useEffect,useMemo } from 'react'
-import { CanvasTexture,PlaneGeometry,SRGBColorSpace } from 'three'
+import { CanvasTexture,PlaneGeometry,SRGBColorSpace,VideoTexture } from 'three'
 import type { Auditorium } from '../auditorium'
 import { TheatreInterior,TheatreLights } from './TheatreInterior'
 
@@ -44,13 +44,15 @@ function curvePlane(width:number,height:number,curve:number){
  return geometry
 }
 
-function CinemaScreen3D({hall,immersive,artwork,showtime}:{hall:Auditorium;immersive:boolean;artwork?:string;showtime:boolean}){
+function CinemaScreen3D({hall,immersive,artwork,showtime,trailerVideo}:{hall:Auditorium;immersive:boolean;artwork?:string;showtime:boolean;trailerVideo?:HTMLVideoElement}){
  const invalidate=useThree(state=>state.invalidate)
  const {width,height,curve,bottom}=hall.screen
  const surface=useMemo(()=>curvePlane(width,height,curve),[width,height,curve])
  const surround=useMemo(()=>curvePlane(width+.25,height+.25,curve),[width,height,curve])
  const label=useMemo(()=>screenTexture(hall.name,immersive),[hall.name,immersive,artwork])
+ const videoTexture=useMemo(()=>trailerVideo?new VideoTexture(trailerVideo):null,[trailerVideo])
  useEffect(()=>()=>{surface.dispose();surround.dispose()},[surface,surround])
+ useEffect(()=>()=>videoTexture?.dispose(),[videoTexture])
  useEffect(()=>{
   if(!artwork)return ()=>label.dispose()
   const image=new Image()
@@ -63,13 +65,33 @@ function CinemaScreen3D({hall,immersive,artwork,showtime}:{hall:Auditorium;immer
    label.needsUpdate=true
    invalidate()
   }
-  image.src=import.meta.env.BASE_URL+artwork.replace(/^\//,'')
+  image.src=/^(?:https?:|blob:|data:)/.test(artwork)||artwork.startsWith(import.meta.env.BASE_URL)
+   ?artwork:import.meta.env.BASE_URL+artwork.replace(/^\//,'')
   return ()=>{image.onload=null;label.dispose()}
  },[artwork,label,invalidate])
  return <group position={[0,bottom+height/2,.04]}>
   <mesh position={[0,0,-.045]}><primitive object={surround} attach="geometry"/><meshStandardMaterial color="#a27c4a" metalness={.35} roughness={.68}/></mesh>
-  <mesh><primitive object={surface} attach="geometry"/><meshBasicMaterial map={label} color={showtime?'#ffffff':'#ccbfb9'} toneMapped={false}/></mesh>
+  <mesh name={trailerVideo?'movie-trailer-video-screen':'movie-poster-screen'}>
+   <primitive object={surface} attach="geometry"/>
+   <meshBasicMaterial map={videoTexture??label} color={showtime?'#ffffff':'#ccbfb9'} toneMapped={false}/>
+  </mesh>
  </group>
+}
+
+function VideoFrameInvalidation({video,playing}:{video:HTMLVideoElement;playing:boolean}){
+ const invalidate=useThree(state=>state.invalidate)
+ useEffect(()=>{
+  if(!playing)return
+  let frame=0,interval=0
+  const callback=()=>{invalidate();frame=video.requestVideoFrameCallback(callback)}
+  if('requestVideoFrameCallback' in video)frame=video.requestVideoFrameCallback(callback)
+  else interval=window.setInterval(invalidate,1000/30)
+  return ()=>{
+   if(frame&&'cancelVideoFrameCallback' in video)video.cancelVideoFrameCallback(frame)
+   if(interval)window.clearInterval(interval)
+  }
+ },[video,playing,invalidate])
+ return null
 }
 
 function CinemaFloor3D({hall,immersive}:{hall:Auditorium;immersive:boolean}) {
@@ -125,9 +147,10 @@ function SideWalls({hall}:{hall:Auditorium}){
  </group>
 }
 
-export function AuditoriumScene({hall,immersive=false,artwork,showtime=false}:{hall:Auditorium;immersive?:boolean;artwork?:string;showtime?:boolean}){
+export function AuditoriumScene({hall,immersive=false,artwork,showtime=false,trailerVideo,trailerPlaying=false}:{hall:Auditorium;immersive?:boolean;artwork?:string;showtime?:boolean;trailerVideo?:HTMLVideoElement;trailerPlaying?:boolean}){
  return <>
   <color attach="background" args={['#11111a']}/>
+  {trailerVideo&&<VideoFrameInvalidation video={trailerVideo} playing={trailerPlaying}/>}
   {immersive?<TheatreLights hall={hall} showtime={showtime}/>:<>
   <hemisphereLight color="#d7deff" groundColor="#776068" intensity={1.5}/>
   <directionalLight color="#fff1de" intensity={2} position={[1,9,11]}/>
@@ -136,6 +159,6 @@ export function AuditoriumScene({hall,immersive=false,artwork,showtime=false}:{h
   </>}
   <CinemaFloor3D hall={hall} immersive={immersive}/>
   {immersive?<TheatreInterior hall={hall} showtime={showtime}/>:<SideWalls hall={hall}/>}
-  <CinemaScreen3D hall={hall} immersive={immersive} artwork={artwork} showtime={showtime}/>
+  <CinemaScreen3D hall={hall} immersive={immersive} artwork={artwork} showtime={showtime} trailerVideo={trailerVideo}/>
  </>
 }

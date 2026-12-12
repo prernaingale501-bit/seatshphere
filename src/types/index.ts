@@ -1,7 +1,7 @@
 export type City = 'Mumbai' | 'Thane' | 'Navi Mumbai'
 export type Format = '2D' | '3D' | 'IMAX' | '4DX'
 export type Category = 'Silver' | 'Gold' | 'Platinum' | 'Recliner' | 'VIP'
-export type Movie = { id:string; title:string; genres:string[]; rating:number; duration:number; languages:string[]; certification:string; release:string; synopsis:string; cast:string[]; director:string; poster:string; banner:string; popularity:number; upcoming:boolean }
+export type Movie = { id:string; title:string; genres:string[]; rating:number; duration:number; languages:string[]; certification:string; release:string; synopsis:string; cast:string[]; director:string; poster:string; banner:string; popularity:number; upcoming:boolean; trailerUrl?:string; trailerTextureUrl?:string }
 export type Cinema = { id:string; name:string; operator:string; locality:string; city:City; address:string; distance:number; rating:number; screens:number; formats:Format[]; facilities:string[] }
 export type Show = { id:string; movieId:string; cinemaId:string; date:string; time:string; language:string; format:Format; screen:number; base:number; seed:number; categoryPrices?:Partial<Record<Category,number>> }
 export type SeatPosition = { x:number; y:number; z:number }

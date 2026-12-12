@@ -42,8 +42,8 @@ function SceneCanvas({children,fallback,label}:{children:ReactNode;fallback:Reac
  </div>
 }
 
-export function CinemaAuditorium3D({hall,display,focusedSeat,toggle,fallback,artwork}:{
- hall:Auditorium;display:SeatDisplays;focusedSeat?:Seat;toggle:(id:string)=>void;fallback:()=>void;artwork:string
+export function CinemaAuditorium3D({hall,display,focusedSeat,toggle,fallback,artwork,trailerVideo}:{
+ hall:Auditorium;display:SeatDisplays;focusedSeat?:Seat;toggle:(id:string)=>void;fallback:()=>void;artwork:string;trailerVideo?:HTMLVideoElement
 }){
  const [command,setCommand]=useState<{action:CameraAction;sequence:number}>({action:'reset',sequence:0})
  const [pan,setPan]=useState(false)
@@ -66,10 +66,10 @@ export function CinemaAuditorium3D({hall,display,focusedSeat,toggle,fallback,art
   setCommand(previous=>({action,sequence:previous.sequence+1}))
  }
  return <div className="auditorium-3d">
-  <div className={'auditorium-shell'+(walk?' theatre-walk':'')} data-hovered-seat={hovered??''}>
+  <div className={'auditorium-shell'+(walk?' theatre-walk':'')} data-hovered-seat={hovered??''} data-screen-media={trailerVideo?'video':'poster'}>
    <SceneCanvas label="Interactive 3D auditorium"
     fallback={<WebGLFallback back={fallback} report={()=>setFailed(true)}/>}>
-    <AuditoriumScene hall={hall} immersive={walk} artwork={artwork} showtime={showtime}/>
+    <AuditoriumScene hall={hall} immersive={walk} artwork={artwork} showtime={showtime} trailerVideo={trailerVideo} trailerPlaying={!!trailerVideo&&!trailerVideo.paused}/>
     <CinemaSeat3D items={items} geometryItems={geometryItems} hovered={hovered} onHover={setHovered} onClick={toggle} interior={walk}/>
     {walk?<WalkthroughCamera hall={hall} reset={walkReset} movement={movement} wake={wake} onLocation={setLocation}/>
      :<CinemaCameraControls hall={hall} command={command} pan={pan} selected={focusedSeat}/>}
@@ -129,8 +129,8 @@ function WebGLFallback({back,report}:{back?:()=>void;report?:()=>void}){
  </div></div>
 }
 
-export function ViewFromSeat({hall,display,selected,initialSeat,close,artwork}:{
- hall:Auditorium;display:SeatDisplays;selected:Seat[];initialSeat:string;close:()=>void;artwork:string
+export function ViewFromSeat({hall,display,selected,initialSeat,close,artwork,trailerVideo}:{
+ hall:Auditorium;display:SeatDisplays;selected:Seat[];initialSeat:string;close:()=>void;artwork:string;trailerVideo?:HTMLVideoElement
 }){
  const dialog=useRef<HTMLDialogElement>(null)
  const [seatId,setSeatId]=useState(initialSeat)
@@ -154,7 +154,7 @@ export function ViewFromSeat({hall,display,selected,initialSeat,close,artwork}:{
    <div className="seat-preview-layout">
     <div className="auditorium-shell">
      <SceneCanvas label="First-person 3D seat preview" fallback={<WebGLFallback/>}>
-      <AuditoriumScene hall={hall} immersive artwork={artwork} showtime/>
+      <AuditoriumScene hall={hall} immersive artwork={artwork} showtime trailerVideo={trailerVideo} trailerPlaying={!!trailerVideo&&!trailerVideo.paused}/>
       <CinemaSeat3D items={items} geometryItems={geometryItems} interior/>
       <SeatedCamera seat={seat} hall={hall}/>
      </SceneCanvas>

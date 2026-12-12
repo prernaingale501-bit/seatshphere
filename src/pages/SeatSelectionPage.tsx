@@ -1,9 +1,10 @@
-import { lazy,Suspense,useEffect,useMemo,useRef,useState } from 'react'
+import { lazy,Suspense,useCallback,useEffect,useMemo,useRef,useState } from 'react'
 import { ArrowRight, Box, Eye, Grid2X2, Ticket } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { Link,useNavigate,useParams,useSearchParams } from 'react-router-dom'
 import { Empty,PageTitle,Steps } from '../components/ui'
 import { categoryFromValue } from '../data/mock/ticketCategories'
+import type { TrailerPlaybackState } from '../components/MovieTrailerPlayer'
 import { useAppDispatch,useAppSelector } from '../hooks/store'
 import { cinemaRepo,movieRepo,seatHoldRepo,seatRepo,showRepo } from '../services/repositories'
 import { actions } from '../store'
@@ -43,9 +44,13 @@ function SeatExperience({show}:{show:Show}){
  const [inspected,setInspected]=useState('')
  const [message,setMessage]=useState('')
  const [preview,setPreview]=useState(false)
+ const [trailerPlayback,setTrailerPlayback]=useState<TrailerPlaybackState>({playing:false,loading:false,textureReady:false,started:false})
+ const trailerVideoRef=useRef<HTMLVideoElement>(null)
  const appliedInitialCount=useRef(false)
  const cinema=cinemaRepo.get(show.cinemaId)!
  const movie=movieRepo.get(show.movieId)!
+ const reportTrailerPlayback=useCallback((state:TrailerPlaybackState)=>setTrailerPlayback(state),[])
+ const trailerVideo=trailerPlayback.started&&trailerPlayback.textureReady?trailerVideoRef.current??undefined:undefined
  const hall=auditoriumFor(show)
  const seats=useMemo(()=>seatRepo.list(show,bookings),[show,bookings])
  const selection=seatSelection?.showId===show.id?seatSelection:null
@@ -75,6 +80,7 @@ function SeatExperience({show}:{show:Show}){
    }))
   }
  },[selection,dispatch,show.id,initialCount,countParam,seats,draftIds])
+ useEffect(()=>{setTrailerPlayback({playing:false,loading:false,textureReady:false,started:false})},[movie.id])
 
  const suggestion=useMemo(()=>requested?recommend(seats.filter(seat=>!category||seat.category===category),quantity,mode,hall):undefined,
   [seats,quantity,category,mode,requested,hall])
@@ -127,6 +133,7 @@ function SeatExperience({show}:{show:Show}){
   <Steps step={1}/>
   <PageTitle title="Select Your Seats"/>
   <ShowtimeSelector show={show} movie={movie} cinema={cinema} dates={[...new Set(available.map(option=>option.date))]}
+   videoRef={trailerVideoRef} onPlaybackChange={reportTrailerPlayback}
    shows={available.filter(option=>option.date===show.date)} onShow={changeShow} onDate={date=>{
     const next=available.find(option=>option.date===date&&option.format===show.format&&option.language===show.language)
      ??available.find(option=>option.date===date)
@@ -146,7 +153,7 @@ function SeatExperience({show}:{show:Show}){
      <motion.div key={view} className="seat-visual" initial={{opacity:.65}} animate={{opacity:1}} transition={{duration:.2}}>
       {view==='2d'?<CinemaSeatMap2D hall={hall} display={display} inspect={setInspected} toggle={toggle}/>
        :<Suspense fallback={<div className="seat-canvas-loading" role="status">Loading the auditorium…</div>}>
-        <CinemaAuditorium3D hall={hall} artwork={movie.banner} display={display} focusedSeat={display.get(activeSeat)?.selected?display.get(activeSeat)?.seat:selected.at(-1)} toggle={toggle} fallback={()=>setView('2d')}/>
+        <CinemaAuditorium3D hall={hall} artwork={movie.poster} trailerVideo={trailerVideo} display={display} focusedSeat={display.get(activeSeat)?.selected?display.get(activeSeat)?.seat:selected.at(-1)} toggle={toggle} fallback={()=>setView('2d')}/>
        </Suspense>}
      </motion.div>
      <div className="seat-stage-footer">
@@ -178,7 +185,7 @@ function SeatExperience({show}:{show:Show}){
   </div>
   <div className="seat-mobile-checkout"><div><strong>{money(totals.total)}</strong><p className="muted compact">{selected.length} / {quantity} seats</p></div>{checkoutButton('')}</div>
   {preview&&selected.length>0&&<Suspense fallback={<p className="seat-preview-loading" role="status">Loading your seat preview…</p>}>
-   <ViewFromSeat hall={hall} artwork={movie.banner} display={display} selected={selected} initialSeat={display.get(activeSeat)?.selected?activeSeat:selected[0].id}
+   <ViewFromSeat hall={hall} artwork={movie.poster} trailerVideo={trailerVideo} display={display} selected={selected} initialSeat={display.get(activeSeat)?.selected?activeSeat:selected[0].id}
     close={()=>setPreview(false)}/>
   </Suspense>}
  </div>
