@@ -1,6 +1,6 @@
 import { Component,useEffect,useMemo,useRef,useState,type ReactNode } from 'react'
 import { Canvas,useThree } from '@react-three/fiber'
-import { Box,Crosshair,Eye,Hand,Maximize,Minus,Plus,RotateCcw,RotateCw,Scan,X } from 'lucide-react'
+import { ArrowDown,ArrowLeft,ArrowRight,ArrowUp,Box,Crosshair,Eye,Footprints,Hand,Lightbulb,Maximize,Minus,Plus,RotateCcw,RotateCw,Scan,X } from 'lucide-react'
 import type { Seat } from '../../../types'
 import { Field } from '../../../components/ui'
 import { money } from '../../../utils/format'
@@ -10,6 +10,7 @@ import { SeatMeasurements } from '../SeatDetails'
 import { AuditoriumScene } from './AuditoriumScene'
 import { CinemaSeat3D } from './CinemaSeat3D'
 import { CinemaCameraControls,SeatedCamera,type CameraAction } from './CameraControls'
+import { WalkthroughCamera,type WalkDirection } from './WalkthroughCamera'
 
 class WebGLBoundary extends Component<{fallback:ReactNode;children:ReactNode},{failed:boolean}> {
  state={failed:false}
@@ -34,18 +35,26 @@ function SceneCanvas({children,fallback,label}:{children:ReactNode;fallback:Reac
    <Canvas
     dpr={[1,1.5]} frameloop="demand" camera={{fov:46,near:.1,far:220,position:[8,21,27]}}
     gl={{alpha:false,antialias:true,powerPreference:'default'}}
-    fallback={fallback} onCreated={()=>setReady(true)}>
+    fallback={<p>Use the 2D map to choose seats.</p>} onCreated={()=>setReady(true)}>
     <CanvasLifecycle onLost={()=>setLost(true)}/>{children}
    </Canvas>
   </WebGLBoundary>}
  </div>
 }
 
-export function CinemaAuditorium3D({hall,display,focusedSeat,toggle,fallback}:{
- hall:Auditorium;display:SeatDisplays;focusedSeat?:Seat;toggle:(id:string)=>void;fallback:()=>void
+export function CinemaAuditorium3D({hall,display,focusedSeat,toggle,fallback,artwork}:{
+ hall:Auditorium;display:SeatDisplays;focusedSeat?:Seat;toggle:(id:string)=>void;fallback:()=>void;artwork:string
 }){
  const [command,setCommand]=useState<{action:CameraAction;sequence:number}>({action:'reset',sequence:0})
  const [pan,setPan]=useState(false)
+ const [walk,setWalk]=useState(true)
+ const [showtime,setShowtime]=useState(false)
+ const [walkReset,setWalkReset]=useState(0)
+ const [location,setLocation]=useState('Rear entrance')
+ const movement=useRef(new Set<WalkDirection>())
+ const wake=useRef<(()=>void)|null>(null)
+ const hold=(direction:WalkDirection)=>{movement.current.add(direction);wake.current?.()}
+ const release=(direction:WalkDirection)=>movement.current.delete(direction)
  const [hovered,setHovered]=useState<string|null>(null)
  const [failed,setFailed]=useState(false)
  const items=[...display.values()]
@@ -57,14 +66,24 @@ export function CinemaAuditorium3D({hall,display,focusedSeat,toggle,fallback}:{
   setCommand(previous=>({action,sequence:previous.sequence+1}))
  }
  return <div className="auditorium-3d">
-  <div className="auditorium-shell" data-hovered-seat={hovered??''}>
+  <div className={'auditorium-shell'+(walk?' theatre-walk':'')} data-hovered-seat={hovered??''}>
    <SceneCanvas label="Interactive 3D auditorium"
     fallback={<WebGLFallback back={fallback} report={()=>setFailed(true)}/>}>
-    <AuditoriumScene hall={hall}/>
-    <CinemaSeat3D items={items} geometryItems={geometryItems} hovered={hovered} onHover={setHovered} onClick={toggle}/>
-    <CinemaCameraControls hall={hall} command={command} pan={pan} selected={focusedSeat}/>
+    <AuditoriumScene hall={hall} immersive={walk} artwork={artwork} showtime={showtime}/>
+    <CinemaSeat3D items={items} geometryItems={geometryItems} hovered={hovered} onHover={setHovered} onClick={toggle} interior={walk}/>
+    {walk?<WalkthroughCamera hall={hall} reset={walkReset} movement={movement} wake={wake} onLocation={setLocation}/>
+     :<CinemaCameraControls hall={hall} command={command} pan={pan} selected={focusedSeat}/>}
    </SceneCanvas>
-   {!failed&&<><div className="scene-corner"><Box size={14}/> {hall.name} · 3D</div>
+   {!failed&&<><div className="scene-corner">{walk?<Footprints size={15}/>:<Box size={14}/>} {hall.name} · {walk?location:'Seat overview'}</div>
+    {walk&&<div className="walk-pad" role="group" aria-label="Walk controls">
+     {([[ 'forward','Walk forward',ArrowUp ],['left','Walk left',ArrowLeft],['backward','Walk backward',ArrowDown],['right','Walk right',ArrowRight]] as const).map(([direction,label,Icon])=><button
+      key={direction} type="button" className="icon-button" data-direction={direction} title={label} aria-label={label}
+      onPointerDown={event=>{event.preventDefault();event.currentTarget.setPointerCapture(event.pointerId);hold(direction)}}
+      onLostPointerCapture={()=>release(direction)} onPointerUp={()=>release(direction)} onPointerCancel={()=>release(direction)}
+      onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();hold(direction)}}}
+      onKeyUp={()=>release(direction)} onBlur={()=>release(direction)}><Icon size={19}/>
+     </button>)}
+    </div>}
     {hoveredSeat&&<div className="seat-hover" data-testid="seat-tooltip">
      <div className="row spaced"><strong>Seat {hoveredSeat.seat.id}</strong><span className="gold">{money(hoveredSeat.seat.price)}</span></div>
      <p>{hoveredSeat.seat.category} · {seatStatus(hoveredSeat)}{hoveredSeat.filtered&&!hoveredSeat.selected?' · Outside filter':''}</p>
@@ -72,7 +91,17 @@ export function CinemaAuditorium3D({hall,display,focusedSeat,toggle,fallback}:{
     </div>}</>}
   </div>
   {!failed&&<div className="camera-bar">
-   <div className="camera-presets" role="group" aria-label="Camera views">
+   <div className="view-mode-bar">
+    <div className="camera-presets" role="group" aria-label="3D navigation mode">
+     <button type="button" className="chip" aria-pressed={walk} onClick={()=>{setHovered(null);setWalk(true)}}><Footprints size={15}/> Walkthrough</button>
+     <button type="button" className="chip" aria-pressed={!walk} onClick={()=>{move('reset');setWalk(false)}}><Box size={15}/> Seat overview</button>
+    </div>
+    {walk&&<div className="camera-presets">
+     <button type="button" className="chip" aria-pressed={showtime} onClick={()=>setShowtime(!showtime)}><Lightbulb size={15}/> Showtime lights</button>
+     <button type="button" className="chip" onClick={()=>{movement.current.clear();setWalkReset(value=>value+1)}}><RotateCcw size={14}/> Back to entrance</button>
+    </div>}
+   </div>
+   {!walk&&<><div className="camera-presets" role="group" aria-label="Camera views">
     <button type="button" className="chip" onClick={()=>move('fit')}><Maximize size={14}/> Fit auditorium</button>
     <button type="button" className="chip" onClick={()=>move('front')}><Eye size={14}/> Front</button>
     <button type="button" className="chip" onClick={()=>move('top')}><Scan size={14}/> Top</button>
@@ -85,7 +114,8 @@ export function CinemaAuditorium3D({hall,display,focusedSeat,toggle,fallback}:{
     <button type="button" className="icon-button" title="Drag to pan" aria-label="Pan camera" aria-pressed={pan} onClick={()=>setPan(!pan)}><Hand size={16}/></button>
     <button type="button" className="icon-button" title="Reset camera" aria-label="Reset camera" onClick={()=>move('reset')}><RotateCcw size={16}/></button>
    </div>
-   <p className="muted compact camera-hint">{pan?'Drag to move the camera.':'Drag to orbit. Scroll or pinch to zoom.'}</p>
+   </>}
+   <p className="muted compact camera-hint">{walk?'Use WASD or hold an on-screen arrow to walk. Drag the view to look around.':pan?'Drag to move the camera.':'Drag to orbit. Scroll or pinch to zoom.'}</p>
   </div>}
  </div>
 }
@@ -99,8 +129,8 @@ function WebGLFallback({back,report}:{back?:()=>void;report?:()=>void}){
  </div></div>
 }
 
-export function ViewFromSeat({hall,display,selected,initialSeat,close}:{
- hall:Auditorium;display:SeatDisplays;selected:Seat[];initialSeat:string;close:()=>void
+export function ViewFromSeat({hall,display,selected,initialSeat,close,artwork}:{
+ hall:Auditorium;display:SeatDisplays;selected:Seat[];initialSeat:string;close:()=>void;artwork:string
 }){
  const dialog=useRef<HTMLDialogElement>(null)
  const [seatId,setSeatId]=useState(initialSeat)
@@ -124,8 +154,8 @@ export function ViewFromSeat({hall,display,selected,initialSeat,close}:{
    <div className="seat-preview-layout">
     <div className="auditorium-shell">
      <SceneCanvas label="First-person 3D seat preview" fallback={<WebGLFallback/>}>
-      <AuditoriumScene hall={hall} immersive/>
-      <CinemaSeat3D items={items} geometryItems={geometryItems}/>
+      <AuditoriumScene hall={hall} immersive artwork={artwork} showtime/>
+      <CinemaSeat3D items={items} geometryItems={geometryItems} interior/>
       <SeatedCamera seat={seat} hall={hall}/>
      </SceneCanvas>
      <div className="scene-corner"><Eye size={14}/> Seat {seat.id} · Estimated view</div>

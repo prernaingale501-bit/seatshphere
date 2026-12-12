@@ -80,7 +80,10 @@ seatsphere/
 │   │   │   │   ├── AuditoriumScene.tsx
 │   │   │   │   ├── CameraControls.tsx
 │   │   │   │   ├── CinemaSeat3D.tsx
-│   │   │   │   └── Experience.tsx
+│   │   │   │   ├── Experience.tsx
+│   │   │   │   ├── TheatreInterior.tsx
+│   │   │   │   ├── walkLayout.ts
+│   │   │   │   └── WalkthroughCamera.tsx
 │   │   │   ├── appearance.ts
 │   │   │   ├── auditorium.ts
 │   │   │   ├── BestSeatFinder.tsx
@@ -144,7 +147,7 @@ The showtime repository filters the complete selected-city inventory by movie, d
 ## Try the interactive auditorium
 
 1. Open **Compare Prices**, choose a movie, open a show and choose **Select seats**. The **2D Map** opens first. Select an available seat, change categories, and try **Find Best Seats** to highlight an available adjacent block.
-2. Open **3D View** to see the same selection on the WebGL canvas. Drag to orbit, scroll or pinch to zoom, and use **Pan** for drag-to-pan. The camera bar also offers an auditorium fit, front view, top view, selected-seat focus and reset. Hover a seat for its number, tier, price, availability and estimated score. Click or tap to select or deselect it. The seat-number control also supports keyboard selection.
+2. Open **3D View** to start the **Walkthrough** at the theatre entrance. Use WASD, arrow keys, or hold an on-screen arrow to walk. Drag to look around and toggle **Showtime lights** to dim the room. **Back to entrance** resets your position. Switch to **Seat overview** for orbit, zoom, pan, top view, and selected-seat focus. Click or tap a chair in either mode to select or deselect it.
 3. Select two seats, then choose **View From My Seat** and switch between them in the preview. Compare their estimated distances, angles and screen coverage. Changing showtimes opens the inventory for the new show.
 4. Continue to checkout to verify that seat prices, fees, taxes and any coupon discount match the booking total.
 

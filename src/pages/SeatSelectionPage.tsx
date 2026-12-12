@@ -1,4 +1,4 @@
-import { lazy,Suspense,useEffect,useMemo,useState } from 'react'
+import { lazy,Suspense,useEffect,useMemo,useRef,useState } from 'react'
 import { ArrowRight, Box, Eye, Grid2X2, Ticket } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { Link,useNavigate,useParams,useSearchParams } from 'react-router-dom'
@@ -31,7 +31,7 @@ export default function SeatSelectionPage(){
 }
 
 function SeatExperience({show}:{show:Show}){
- const [params]=useSearchParams(),navigate=useNavigate(),dispatch=useAppDispatch()
+ const [params,setParams]=useSearchParams(),navigate=useNavigate(),dispatch=useAppDispatch()
  const bookings=useAppSelector(state=>state.bookings)
  const draft=useAppSelector(state=>state.draft)
  const seatSelection=useAppSelector(state=>state.seatSelection)
@@ -42,13 +42,16 @@ function SeatExperience({show}:{show:Show}){
  const [inspected,setInspected]=useState('')
  const [message,setMessage]=useState('')
  const [preview,setPreview]=useState(false)
+ const appliedInitialCount=useRef(false)
  const cinema=cinemaRepo.get(show.cinemaId)!
  const movie=movieRepo.get(show.movieId)!
  const hall=auditoriumFor(show)
  const seats=useMemo(()=>seatRepo.list(show,bookings),[show,bookings])
  const selection=seatSelection?.showId===show.id?seatSelection:null
  const savedDraft=draft?.showId===show.id?draft:null
- const quantity=selection?.quantity??Math.min(10,Math.max(1,Math.trunc(Number(params.get('count'))||savedDraft?.seatIds.length||2)))
+ const countParam=params.get('count')
+ const initialCount=Math.min(10,Math.max(1,Math.trunc(Number(countParam)||savedDraft?.seatIds.length||2)))
+ const quantity=selection?.quantity??initialCount
  const draftIds=savedDraft?.seatIds
  const selected=seats.filter(seat=>seat.state==='available'&&(selection?.seatIds??draftIds)?.includes(seat.id)).slice(0,quantity)
  const selectedIds=selected.map(seat=>seat.id)
@@ -61,10 +64,16 @@ function SeatExperience({show}:{show:Show}){
  },[cinema,show,movie,bookings])
 
  useEffect(()=>{
-  if(!selection)dispatch(actions.seatSelection({
-   showId:show.id,quantity,seatIds:seats.filter(seat=>seat.state==='available'&&draftIds?.includes(seat.id)).slice(0,quantity).map(seat=>seat.id),
-  }))
- },[selection,dispatch,show.id,quantity,seats,draftIds])
+  const applyCount=!appliedInitialCount.current&&countParam!==null
+  appliedInitialCount.current=true
+  if(!selection||(applyCount&&selection.quantity!==initialCount)){
+   const ids=selection?.seatIds??draftIds
+   dispatch(actions.seatSelection({
+    showId:show.id,quantity:initialCount,
+    seatIds:seats.filter(seat=>seat.state==='available'&&ids?.includes(seat.id)).slice(0,initialCount).map(seat=>seat.id),
+   }))
+  }
+ },[selection,dispatch,show.id,initialCount,countParam,seats,draftIds])
 
  const suggestion=useMemo(()=>requested?recommend(seats.filter(seat=>!category||seat.category===category),quantity,mode,hall):undefined,
   [seats,quantity,category,mode,requested,hall])
@@ -91,9 +100,14 @@ function SeatExperience({show}:{show:Show}){
  }
  function setQuantity(next:number){
   saveSeats(selectedIds.slice(0,next),next)
+  const query=new URLSearchParams(params)
+  query.set('count',String(next))
+  setParams(query,{replace:true})
  }
  function changeShow(showId:string){
-  if(showId!==show.id)navigate('/show/'+showId+'/seats?count='+quantity+(view==='3d'?'&view=3d':''))
+  if(showId===show.id)return
+  dispatch(actions.seatSelection({showId,quantity,seatIds:[]}))
+  navigate('/show/'+showId+'/seats?count='+quantity+(view==='3d'?'&view=3d':''))
  }
  function checkout(){
   if(selected.length!==quantity)return
@@ -127,7 +141,7 @@ function SeatExperience({show}:{show:Show}){
      <motion.div key={view} className="seat-visual" initial={{opacity:.65}} animate={{opacity:1}} transition={{duration:.2}}>
       {view==='2d'?<CinemaSeatMap2D hall={hall} display={display} inspect={setInspected} toggle={toggle}/>
        :<Suspense fallback={<div className="seat-canvas-loading" role="status">Loading the auditorium…</div>}>
-        <CinemaAuditorium3D hall={hall} display={display} focusedSeat={display.get(activeSeat)?.selected?display.get(activeSeat)?.seat:selected.at(-1)} toggle={toggle} fallback={()=>setView('2d')}/>
+        <CinemaAuditorium3D hall={hall} artwork={movie.banner} display={display} focusedSeat={display.get(activeSeat)?.selected?display.get(activeSeat)?.seat:selected.at(-1)} toggle={toggle} fallback={()=>setView('2d')}/>
        </Suspense>}
      </motion.div>
      <div className="seat-stage-footer">
@@ -159,7 +173,7 @@ function SeatExperience({show}:{show:Show}){
   </div>
   <div className="seat-mobile-checkout"><div><strong>{money(totals.total)}</strong><p className="muted compact">{selected.length} / {quantity} seats</p></div>{checkoutButton('')}</div>
   {preview&&selected.length>0&&<Suspense fallback={<p className="seat-preview-loading" role="status">Loading your seat preview…</p>}>
-   <ViewFromSeat hall={hall} display={display} selected={selected} initialSeat={display.get(activeSeat)?.selected?activeSeat:selected[0].id}
+   <ViewFromSeat hall={hall} artwork={movie.banner} display={display} selected={selected} initialSeat={display.get(activeSeat)?.selected?activeSeat:selected[0].id}
     close={()=>setPreview(false)}/>
   </Suspense>}
  </div>

@@ -16,19 +16,20 @@ const parts:Part[]=[
  {name:'right arm',position:[.285,.48,-.021],size:[.083,.12,.61],material:'frame',arm:true},
  {name:'seat trim',position:[0,.744,.374],size:[.45,.037,.018],tilt:.11,material:'trim'},
 ]
+const theatreFabric={Silver:'#732e42',Gold:'#792b40',Platinum:'#692238',Recliner:'#632537',VIP:'#7f2d43'}
 const fabricColors={Silver:'#4c5479',Gold:'#643d37',Platinum:'#4b3970',Recliner:'#23564f',VIP:'#713951'}
 
-function partColor(item:SeatDisplay,hovered:boolean,material:Part['material']) {
+function partColor(item:SeatDisplay,hovered:boolean,material:Part['material'],interior:boolean) {
  if(material==='frame')return item.selected?'#664719':'#262330'
  if(item.selected)return material==='trim'?'#ffe6a1':'#d89a29'
  if(item.seat.state!=='available')return material==='trim'?'#42434c':'#33313a'
  if(item.filtered)return material==='trim'?'#38363d':'#292630'
  if(material==='trim')return hovered?'#fff0ce':item.suggested?'#83e5bd':item.score>=85?'#dda744':categoryColors[item.seat.category]
- return hovered?categoryColors[item.seat.category]:fabricColors[item.seat.category]
+ return hovered?categoryColors[item.seat.category]:(interior?theatreFabric:fabricColors)[item.seat.category]
 }
 
-function SeatPart({items,part,geometry,hovered}:{
- items:SeatDisplay[];part:Part;geometry:RoundedBoxGeometry;hovered:string|null
+function SeatPart({items,part,geometry,hovered,interior}:{
+ items:SeatDisplay[];part:Part;geometry:RoundedBoxGeometry;hovered:string|null;interior:boolean
 }) {
  const mesh=useRef<InstancedMesh>(null)
  const invalidate=useThree(state=>state.invalidate)
@@ -46,13 +47,13 @@ function SeatPart({items,part,geometry,hovered}:{
    transform.scale.set(width*(lounge&&!part.arm?1.08:1),height*(lounge&&part.name==='backrest'?1.1:1),depth*(lounge?1.16:1))
    transform.updateMatrix()
    mesh.current!.setMatrixAt(index,transform.matrix)
-   mesh.current!.setColorAt(index,color.set(partColor(item,hovered===seat.id,part.material)))
+   mesh.current!.setColorAt(index,color.set(partColor(item,hovered===seat.id,part.material,interior)))
   })
   mesh.current.instanceMatrix.needsUpdate=true
   if(mesh.current.instanceColor)mesh.current.instanceColor.needsUpdate=true
   mesh.current.computeBoundingSphere()
   invalidate()
- },[geometry,items,part,hovered,invalidate])
+ },[geometry,items,part,hovered,interior,invalidate])
  return <instancedMesh ref={mesh} args={[undefined,undefined,items.length]}>
   <primitive object={geometry} attach="geometry"/>
   {part.material==='trim'?<meshBasicMaterial toneMapped={false}/>:<meshStandardMaterial roughness={part.material==='fabric'?.92:.64}/>}
@@ -100,8 +101,8 @@ function SeatNumbers({items}:{items:SeatPlacement[]}){
  return <mesh><primitive object={geometry} attach="geometry"/><meshBasicMaterial map={texture} transparent side={DoubleSide} toneMapped={false}/></mesh>
 }
 
-export function CinemaSeat3D({items,geometryItems,hovered,onHover,onClick}:{
- items:SeatDisplay[];geometryItems:SeatPlacement[];hovered?:string|null;onHover?:(id:string|null)=>void;onClick?:(id:string)=>void
+export function CinemaSeat3D({items,geometryItems,hovered,onHover,onClick,interior=false}:{
+ items:SeatDisplay[];geometryItems:SeatPlacement[];hovered?:string|null;interior?:boolean;onHover?:(id:string|null)=>void;onClick?:(id:string)=>void
 }) {
  const rounded=useMemo(()=>new RoundedBoxGeometry(1,1,1,2,.12),[])
  const targets=useRef<InstancedMesh>(null)
@@ -121,7 +122,7 @@ export function CinemaSeat3D({items,geometryItems,hovered,onHover,onClick}:{
 
  const hit=(event:ThreeEvent<MouseEvent|PointerEvent>)=>event.instanceId===undefined?undefined:geometryItems[event.instanceId]?.id
  return <>
-  {parts.map(part=><SeatPart key={part.name} part={part} geometry={rounded} items={items} hovered={hovered??null}/>)}
+  {parts.map(part=><SeatPart key={part.name} part={part} geometry={rounded} items={items} hovered={hovered??null} interior={interior}/>)}
   <SeatNumbers items={geometryItems}/>
   {onClick&&<instancedMesh ref={targets} args={[undefined,undefined,geometryItems.length]}
    onPointerOver={event=>{event.stopPropagation();onHover?.(hit(event)??null)}}

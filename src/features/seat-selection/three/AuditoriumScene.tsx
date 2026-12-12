@@ -1,6 +1,8 @@
+import { useThree } from '@react-three/fiber'
 import { useEffect,useMemo } from 'react'
 import { CanvasTexture,PlaneGeometry,SRGBColorSpace } from 'three'
 import type { Auditorium } from '../auditorium'
+import { TheatreInterior,TheatreLights } from './TheatreInterior'
 
 function screenTexture(name:string,immersive:boolean) {
  const canvas=document.createElement('canvas')
@@ -42,19 +44,35 @@ function curvePlane(width:number,height:number,curve:number){
  return geometry
 }
 
-function CinemaScreen3D({hall,immersive}:{hall:Auditorium;immersive:boolean}){
+function CinemaScreen3D({hall,immersive,artwork,showtime}:{hall:Auditorium;immersive:boolean;artwork?:string;showtime:boolean}){
+ const invalidate=useThree(state=>state.invalidate)
  const {width,height,curve,bottom}=hall.screen
  const surface=useMemo(()=>curvePlane(width,height,curve),[width,height,curve])
  const surround=useMemo(()=>curvePlane(width+.25,height+.25,curve),[width,height,curve])
- const label=useMemo(()=>screenTexture(hall.name,immersive),[hall.name,immersive])
- useEffect(()=>()=>{surface.dispose();surround.dispose();label.dispose()},[surface,surround,label])
+ const label=useMemo(()=>screenTexture(hall.name,immersive),[hall.name,immersive,artwork])
+ useEffect(()=>()=>{surface.dispose();surround.dispose()},[surface,surround])
+ useEffect(()=>{
+  if(!artwork)return ()=>label.dispose()
+  const image=new Image()
+  image.onload=()=>{
+   const canvas=label.image as HTMLCanvasElement
+   const ctx=canvas.getContext('2d')!
+   const scale=Math.max(canvas.width/image.width,canvas.height/image.height)
+   const width=image.width*scale,height=image.height*scale
+   ctx.drawImage(image,(canvas.width-width)/2,(canvas.height-height)/2,width,height)
+   label.needsUpdate=true
+   invalidate()
+  }
+  image.src=import.meta.env.BASE_URL+artwork.replace(/^\//,'')
+  return ()=>{image.onload=null;label.dispose()}
+ },[artwork,label,invalidate])
  return <group position={[0,bottom+height/2,.04]}>
   <mesh position={[0,0,-.045]}><primitive object={surround} attach="geometry"/><meshStandardMaterial color="#a27c4a" metalness={.35} roughness={.68}/></mesh>
-  <mesh><primitive object={surface} attach="geometry"/><meshBasicMaterial map={label} toneMapped={false}/></mesh>
+  <mesh><primitive object={surface} attach="geometry"/><meshBasicMaterial map={label} color={showtime?'#ffffff':'#ccbfb9'} toneMapped={false}/></mesh>
  </group>
 }
 
-function CinemaFloor3D({hall}:{hall:Auditorium}) {
+function CinemaFloor3D({hall,immersive}:{hall:Auditorium;immersive:boolean}) {
  const floor='#23232f'
  const aisle='#373543'
  const first=hall.rows[0]
@@ -82,13 +100,13 @@ function CinemaFloor3D({hall}:{hall:Auditorium}) {
   {[-hall.aisleX,hall.aisleX].map(x=><mesh key={x} position={[x,.015,(first.z-hall.rowDepth/2+2.45)/2]}>
    <boxGeometry args={[.9,.025,first.z-hall.rowDepth/2-2.45]}/><meshStandardMaterial color={aisle} roughness={.95}/>
   </mesh>)}
-  <mesh position={[0,1.15,hall.depth-.42]}><boxGeometry args={[hall.width,2.3,.85]}/><meshStandardMaterial color={floor}/></mesh>
+  {!immersive&&<mesh position={[0,1.15,hall.depth-.42]}><boxGeometry args={[hall.width,2.3,.85]}/><meshStandardMaterial color={floor}/></mesh>}
  </group>
 }
 
-function SideWalls({hall,immersive}:{hall:Auditorium;immersive:boolean}){
+function SideWalls({hall}:{hall:Auditorium}){
  const backWidth=hall.width+.22
- const wallHeight=immersive?6.4:3.55
+ const wallHeight=3.55
  return <group>
   <mesh position={[0,3.01,-.32]}><boxGeometry args={[backWidth,6.02,.42]}/><meshStandardMaterial color="#1c1a28" roughness={.91}/></mesh>
   {[-1,1].map(side=><group key={side}>
@@ -104,19 +122,20 @@ function SideWalls({hall,immersive}:{hall:Auditorium;immersive:boolean}){
     <boxGeometry args={[.075,4.2,.06]}/><meshBasicMaterial color="#c88e4b"/>
    </mesh>
   </group>)}
-  {immersive&&<mesh position={[0,6.45,hall.depth/2]}><boxGeometry args={[hall.width+.25,.2,hall.depth+.25]}/><meshStandardMaterial color="#1e1d29" roughness={.98}/></mesh>}
  </group>
 }
 
-export function AuditoriumScene({hall,immersive=false}:{hall:Auditorium;immersive?:boolean}){
+export function AuditoriumScene({hall,immersive=false,artwork,showtime=false}:{hall:Auditorium;immersive?:boolean;artwork?:string;showtime?:boolean}){
  return <>
   <color attach="background" args={['#11111a']}/>
+  {immersive?<TheatreLights hall={hall} showtime={showtime}/>:<>
   <hemisphereLight color="#d7deff" groundColor="#776068" intensity={1.5}/>
   <directionalLight color="#fff1de" intensity={2} position={[1,9,11]}/>
   <pointLight color="#8ea8eb" intensity={75} distance={18} decay={2} position={[0,4,1.9]}/>
   <pointLight color="#ffc07b" intensity={56} distance={14} decay={2} position={[-3,5,12]}/>
-  <CinemaFloor3D hall={hall}/>
-  <SideWalls hall={hall} immersive={immersive}/>
-  <CinemaScreen3D hall={hall} immersive={immersive}/>
+  </>}
+  <CinemaFloor3D hall={hall} immersive={immersive}/>
+  {immersive?<TheatreInterior hall={hall} showtime={showtime}/>:<SideWalls hall={hall}/>}
+  <CinemaScreen3D hall={hall} immersive={immersive} artwork={artwork} showtime={showtime}/>
  </>
 }

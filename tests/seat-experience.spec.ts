@@ -1,6 +1,7 @@
 import { expect,test,type Page } from '@playwright/test'
 
 test.use({
+ hasTouch:true,
  launchOptions:{
   executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE,
   args:['--enable-unsafe-swiftshader'],
@@ -24,6 +25,7 @@ async function open3D(page:Page){
  await page.getByRole('button',{name:threeD,exact:true}).click()
  await expect(stage(page)).toHaveAttribute('data-ready','true',{timeout:15000})
  await expect(stage(page).locator('canvas')).toBeVisible()
+ await page.getByRole('button',{name:'Seat overview',exact:true}).click()
 }
 
 async function projectedSeat(page:Page,seatId:string,view:'top'|'reset'){
@@ -56,7 +58,7 @@ async function projectedSeat(page:Page,seatId:string,view:'top'|'reset'){
 async function hoverSeat(page:Page,id:string,view:'top'|'reset'='top'){
  const point=await projectedSeat(page,id,view)
  await page.mouse.move(point.x,point.y)
- await expect(page.getByTestId('seat-tooltip')).toContainText('Seat '+id)
+ await expect(page.getByTestId('seat-tooltip').locator('strong')).toHaveText('Seat '+id)
  return point
 }
 
@@ -177,15 +179,20 @@ test('switching showtimes loads fresh inventory and clears the active selection'
  expect(await page.locator('.map-seat').evaluateAll(seats=>seats.map(seat=>seat.getAttribute('data-state')))).not.toEqual(originalSeats)
 })
 
-test('mobile uses a responsive WebGL canvas, keyboard selection and a sticky checkout',async({page})=>{
+test('mobile uses a responsive WebGL canvas, touch and keyboard selection, and a sticky checkout',async({page})=>{
  await page.setViewportSize({width:390,height:844})
  await openSeatMap(page)
+ const touchSeat=await page.locator('.map-seat[data-best=true][data-state=available]').first().getAttribute('data-seat')
  await open3D(page)
+ await page.getByRole('button',{name:'Top',exact:true}).tap()
+ const tap=await projectedSeat(page,touchSeat!,'top')
+ await page.touchscreen.tap(tap.x,tap.y)
+ await expect(summary(page)).toContainText('1 of 2 selected')
  const find=page.getByRole('combobox',{name:'Find a seat by number'})
  const option=await find.locator('option').filter({hasText:/Available$/}).first().getAttribute('value')
  await find.selectOption(option!)
  await page.getByRole('button',{name:'Select seat',exact:true}).click()
- await expect(summary(page)).toContainText('1 of 2 selected')
+ await expect(summary(page)).toContainText('2 of 2 selected')
  await expect(page.locator('.seat-mobile-checkout')).toBeVisible()
  await expect(page.locator('.seat-inspector')).not.toHaveAttribute('open','')
  await page.locator('.seat-inspector summary').click()
@@ -208,4 +215,34 @@ test('WebGL failure offers a path back to the working 2D selection',async({page}
  await expect(page.getByText('3D view is unavailable in this browser.')).toBeVisible()
  await page.getByRole('button',{name:'Return to 2D Map'}).click()
  await expect(page.locator('.map-seat[data-state=selected]')).toHaveCount(1)
+})
+
+
+test('walkthrough moves at eye level and lets guests dim the theatre',async({page})=>{
+ test.setTimeout(65000)
+ await page.setViewportSize({width:1360,height:1050})
+ await openSeatMap(page)
+ await page.locator('.map-seat[data-state=available]').first().click()
+ await page.getByRole('button',{name:threeD,exact:true}).click()
+ await expect(stage(page)).toHaveAttribute('data-ready','true',{timeout:20000})
+ await expect(page.getByRole('button',{name:'Walkthrough',exact:true})).toHaveAttribute('aria-pressed','true')
+ const canvas=stage(page).locator('canvas')
+ await expect(canvas).toHaveAttribute('tabindex','0')
+ await page.waitForLoadState('networkidle')
+ await canvas.focus()
+ const label=page.locator('.theatre-walk .scene-corner')
+ await expect(label).toContainText('Rear entrance')
+ await page.keyboard.down('w')
+ try {
+  await expect(label).toContainText(/Aisle · Row [A-J]/,{timeout:12000})
+ }finally{await page.keyboard.up('w')}
+ await page.getByRole('button',{name:'Back to entrance'}).click()
+ await expect(label).toContainText('Rear entrance')
+ await canvas.focus()
+ const entrance=await canvas.screenshot()
+ await page.getByRole('button',{name:'Showtime lights'}).click()
+ await expect(page.getByRole('button',{name:'Showtime lights'})).toHaveAttribute('aria-pressed','true')
+ await canvas.focus()
+ await expect.poll(async()=>Buffer.compare(await canvas.screenshot(),entrance)).not.toBe(0)
+ await expect(summary(page)).toContainText('1 of 2 selected')
 })

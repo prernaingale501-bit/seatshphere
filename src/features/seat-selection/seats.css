@@ -140,3 +140,23 @@
  .seat-view-toggle button { min-height: 39px; }
  .seat-lookup { grid-template-columns: minmax(0,1fr) auto; }
 }
+
+.theatre-walk .scene-viewport { height: clamp(350px,46vw,565px); }
+.theatre-walk canvas:focus-visible { outline: 2px solid var(--light-gold); outline-offset: -2px; }
+.view-mode-bar { flex-basis: 100%; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 7px; }
+.view-mode-bar button[aria-pressed=true] { color: var(--light-gold); background: #e5ad461c; border-color: #e5ad4699; }
+.walk-pad { position: absolute; z-index: 1; bottom: 12px; right: 12px; display: grid; gap: 4px; grid-template-columns: repeat(3,44px); touch-action: none; }
+.walk-pad button { min-width: 44px; min-height: 44px; padding: 0; background: #160f17cf; border-color: #b2946e68; backdrop-filter: blur(5px); touch-action: none; }
+.walk-pad button:active { background: #9d733d; color: white; }
+.walk-pad [data-direction=forward] { grid-column: 2; }
+.walk-pad [data-direction=left] { grid-column: 1; grid-row: 2; }
+.walk-pad [data-direction=backward] { grid-column: 2; grid-row: 2; }
+.walk-pad [data-direction=right] { grid-column: 3; grid-row: 2; }
+
+@media(max-width: 800px) {
+ .theatre-walk .scene-viewport { height: clamp(345px,85vw,460px); }
+}
+@media(max-width: 500px) {
+ .walk-pad { right: 7px; bottom: 7px; }
+ .theatre-walk .seat-hover { width: min(150px,calc(100% - 153px)); padding: 5px; left: 5px; bottom: 7px; }
+}

@@ -44,6 +44,7 @@ export function CinemaCameraControls({hall,command,pan,selected}:{
  useLayoutEffect(()=>{
   const orbit=controls.current
   if(!orbit||!(camera instanceof PerspectiveCamera)||size.width===0||size.height===0)return
+  if(lastApplied.current===-1){camera.fov=46;camera.updateProjectionMatrix()}
   const aspect=size.width/size.height
   const commandChanged=lastApplied.current!==command.sequence
   if(!commandChanged&&lastAspect.current===aspect)return
