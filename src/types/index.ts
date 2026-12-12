@@ -1,0 +1,12 @@
+export type City = 'Mumbai' | 'Thane' | 'Navi Mumbai'
+export type Format = '2D' | '3D' | 'IMAX' | '4DX'
+export type Category = 'Silver' | 'Gold' | 'Platinum' | 'Recliner' | 'VIP'
+export type Movie = { id:string; title:string; genres:string[]; rating:number; duration:number; languages:string[]; certification:string; release:string; synopsis:string; cast:string[]; director:string; poster:string; banner:string; popularity:number; upcoming:boolean }
+export type Cinema = { id:string; name:string; operator:string; locality:string; city:City; address:string; distance:number; rating:number; screens:number; formats:Format[]; facilities:string[] }
+export type Show = { id:string; movieId:string; cinemaId:string; date:string; time:string; language:string; format:Format; screen:number; base:number; seed:number; categoryPrices?:Partial<Record<Category,number>> }
+export type SeatPosition = { x:number; y:number; z:number }
+export type Seat = { id:string; row:number; col:number; section:number; position:SeatPosition; category:Category; state:'available'|'booked'|'unavailable'; price:number }
+export type PaymentMethod = 'UPI'|'Debit card'|'Credit card'|'Wallet'
+export type PaymentStatus = 'successful'|'failed'|'pending'
+export type Booking = { id:string; show:Show; seats:Seat[]; total:number; status:'confirmed'|'completed'|'cancelled'; payment:PaymentStatus; created:string; coupon?:string }
+export type Draft = { showId:string; seatIds:string[]; coupon:string }
