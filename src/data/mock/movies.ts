@@ -20,5 +20,6 @@ export const movies:Movie[] = titles.map(([title,g1,g2,story],i) => ({
   synopsis:story ?? `In ${title}, two strangers cross paths just as their lives begin to change, setting in motion a choice neither expected.`,
   cast:[['Aarav Sen','Mira Joshi','Dev Kapur'],['Kabir Rao','Tara Mehta','Neil Sethi'],['Ira Desai','Nikhil Shah','Anya Roy']][i%3],
   director:['Rohan Iyer','Leena Rao','Sana Khanna','Arjun Mehta'][i%4],
+  trailerUrl:import.meta.env.BASE_URL+'trailers/'+title.toLowerCase().replaceAll(' ','-')+'.mp4?v=2',
   poster:artBase+'poster-'+(i%6+1)+'.jpg',banner:i===0?artBase+'horizon.jpg':artBase+'poster-'+(i%6+1)+'.jpg',popularity:100-i*3,upcoming:i>=16,
 }))

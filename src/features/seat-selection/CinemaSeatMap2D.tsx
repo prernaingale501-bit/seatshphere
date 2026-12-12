@@ -33,7 +33,7 @@ export function CinemaSeatMap2D({hall,display,inspect,toggle}:Props) {
       {startsTier&&<div className="map-tier">{tier.category} <span>{money(tier.price)}</span></div>}
       <div className="map-row" aria-label={'Row '+row.label}>
        <span className="map-row-label">{row.label}</span>
-       {[0,1,2].map(section=><div className="map-block" key={section}>
+       {[0,1,2,3].map(section=><div className="map-block" key={section}>
         {row.places.filter(place=>place.section===section).map(place=>{
          const item=display.get(place.id)!
          const status=seatStatus(item)

@@ -20,7 +20,7 @@ export function BestSeatFinder({mode,count,onMode,onCount,find,suggestion,reques
   </div>
   {requested&&(suggestion?<div className="seat-recommendation">
    <div role="status"><strong>{suggestion.group.map(seat=>seat.id).join(', ')}</strong>
-    <p className="muted compact">Adjacent seats · {suggestion.score}/100 estimated · {money(suggestion.total)} before fees</p></div>
+    <p className="muted compact">{suggestion.group[0].row===suggestion.group.at(-1)?.row?'Adjacent seats':'Seats across two rows'} · {suggestion.score}/100 estimated · {money(suggestion.total)} before fees</p></div>
    <button type="button" className="button secondary small" onClick={select}>Select recommended seats</button>
   </div>:<p role="status" className="notice">No adjacent seats match this category and ticket count.</p>)}
  </section>

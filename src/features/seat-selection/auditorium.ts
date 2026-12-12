@@ -10,7 +10,7 @@ export type Auditorium = {
  rowDepth:number
  pitch:number
  aisleX:number
- screen:{width:number; height:number; bottom:number; curve:number}
+ screen:{width:number; height:number; bottom:number}
  rows:Row[]
 }
 
@@ -33,12 +33,12 @@ export function auditoriumFor(show:Show):Auditorium {
   const side=([2,2,2,3,3,3,3,2,2,2][row]+(variant===2&&row>1&&row<7?1:0))
   const sections=[
    Array.from({length:side},(_,i)=>-aisleX-.72-(side-1-i)*pitch),
-   Array.from({length:10},(_,i)=>(i-4.5)*pitch),
+   Array.from({length:10},(_,i)=>(i-4.5)*pitch+(i<5?-.37:.37)),
    Array.from({length:side},(_,i)=>aisleX+.72+i*pitch),
   ]
   let col=0
   const places=sections.flatMap((positions,section)=>positions.map(x=>{
-   const place={id:label+String(col+1),row,col,section,category,position:{x,y,z}}
+   const place={id:label+String(col+1),row,col,section:section===0?0:section===2?3:x<0?1:2,category,position:{x,y,z}}
    col++
    return place
   }))
@@ -46,7 +46,7 @@ export function auditoriumFor(show:Show):Auditorium {
  })
  const hall={
   name:'Screen '+show.screen,width:variant===2?15.2:13.8,depth:18.05,rowDepth,pitch,aisleX,
-  screen:{width:screenWidth,height:screenWidth/2.39,bottom:1.65,curve:.43},
+  screen:{width:screenWidth,height:screenWidth/2.39,bottom:1.65},
   rows,
  }
  halls.set(key,hall)

@@ -1,4 +1,4 @@
-import { Armchair, Sparkles } from 'lucide-react'
+import { Armchair, Eye, Sparkles } from 'lucide-react'
 import type { CSSProperties } from 'react'
 import { Field } from '../../components/ui'
 import { money } from '../../utils/format'
@@ -50,11 +50,14 @@ export function SeatMeasurements({item,hall,compact=false}:{item:SeatDisplay;hal
  </div>
 }
 
-export function SeatInfoPanel({item,hall}:{item:SeatDisplay|undefined;hall:Auditorium}) {
+export function SeatInfoPanel({item,hall,onView,toggle}:{item:SeatDisplay|undefined;hall:Auditorium;onView:(id:string)=>void;toggle:(id:string)=>void}) {
  return <details className="panel seat-inspector" open={window.matchMedia('(min-width: 801px)').matches}>
   <summary><Armchair size={18}/> Seat information {item&&<span>{item.seat.id}</span>}</summary>
   <div className="stack">
-   {item?<><SeatMeasurements item={item} hall={hall}/><p className="muted compact">Scores and measurements are estimates from the demo auditorium.</p></>
+   {item?<><SeatMeasurements item={item} hall={hall}/><p className="muted compact">Sightlines are estimated from the modelled auditorium.</p>
+    <div className="chips"><button type="button" className="button secondary small" onClick={()=>onView(item.seat.id)}><Eye size={15}/> View from this seat</button>
+     <button type="button" className="button secondary small" disabled={item.seat.state!=='available'||(item.filtered&&!item.selected)}
+      onClick={()=>toggle(item.seat.id)}>{item.selected?'Remove seat':'Add seat'}</button></div></>
     :<p className="muted compact">Choose a seat to see its price, sightline, and view score.</p>}
   </div>
  </details>

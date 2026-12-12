@@ -1,149 +1,268 @@
-import { useEffect,useMemo,useRef,useState,type RefObject } from 'react'
+import { useEffect,useRef,useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Maximize,Pause,Play,Volume2,VolumeX } from 'lucide-react'
 import type { Movie } from '../types'
 import './MovieTrailerPlayer.css'
 
-export type TrailerPlaybackState={playing:boolean;loading:boolean;textureReady:boolean;started:boolean}
-const initialPlayback:TrailerPlaybackState={playing:false,loading:false,textureReady:false,started:false}
+export type TrailerPlaybackState={playing:boolean;started:boolean;textureReady:boolean;video?:HTMLVideoElement;youtube:boolean}
 
-function safeUrl(value?:string):URL|undefined {
+function safeUrl(value?:string) {
  if(!value)return
  try{
-  const url=new URL(value)
-  if(url.protocol==='https:'||url.protocol==='http:'&&['localhost','127.0.0.1'].includes(url.hostname))return url
+  const url=value.startsWith('/')&&!value.startsWith('//')?new URL(value,window.location.origin):new URL(value)
+  if(url.protocol==='https:'||url.protocol==='http:'&&(url.origin===window.location.origin||['localhost','127.0.0.1'].includes(url.hostname)))return url
  }catch{}
 }
 
-function youtubeId(value?:string):string|undefined {
+function youtubeId(value?:string) {
  const url=safeUrl(value)
  if(!url)return
  let id=''
- if(url.hostname==='youtu.be')id=url.pathname.slice(1)
+ if(url.hostname==='youtu.be')id=url.pathname.split('/')[1]
  else if(['youtube.com','www.youtube.com','m.youtube.com','youtube-nocookie.com','www.youtube-nocookie.com'].includes(url.hostname)){
-  id=url.searchParams.get('v')??url.pathname.match(/^\/(?:embed|shorts)\/([^/]+)/)?.[1]??''
+  id=url.searchParams.get('v')??url.pathname.match(/^\/(?:embed|shorts|live)\/([^/]+)/)?.[1]??''
  }
- return /^[\w-]{11}$/.test(id)?id:undefined
+ return /^[A-Za-z0-9_-]{11}$/.test(id)?id:undefined
 }
 
-function videoUrl(value?:string):URL|undefined {
+function videoUrl(value?:string) {
  const url=safeUrl(value)
- return url&&/\.(?:mp4|webm|m4v|ogv)$/i.test(url.pathname)?url:undefined
+ return url&&/\.(?:mp4|webm|m4v|ogv)$/i.test(url.pathname)?url.href:undefined
 }
 
-function sourceFor(movie:Movie) {
- const texture=videoUrl(movie.trailerTextureUrl)
- if(texture)return {video: texture.href,texture:true,youtube:youtubeId(movie.trailerUrl)}
- const direct=videoUrl(movie.trailerUrl)
- if(direct)return {video:direct.href,texture:typeof window!=='undefined'&&direct.origin===window.location.origin,youtube:undefined}
- return {video:undefined,texture:false,youtube:youtubeId(movie.trailerUrl)}
+type YouTubePlayer={
+ destroy():void;playVideo():void;pauseVideo():void;mute():void;unMute():void;isMuted():boolean
+ getCurrentTime():number;getDuration():number;seekTo(time:number,allowSeekAhead:boolean):void
 }
+type YouTubeEvent={target:YouTubePlayer;data:number}
+type YouTubeAPI={Player:new(iframe:HTMLIFrameElement,options:{
+ events:{onReady:(event:YouTubeEvent)=>void;onStateChange:(event:YouTubeEvent)=>void;onError:()=>void;onAutoplayBlocked:()=>void}
+})=>YouTubePlayer}
+type YouTubeWindow=Window&{YT?:YouTubeAPI;onYouTubeIframeAPIReady?:()=>void}
+let apiRequest:Promise<YouTubeAPI>|undefined
 
-export function TrailerPlayer({movie,videoRef:providedRef,onPlaybackChange}:{movie:Movie;videoRef?:RefObject<HTMLVideoElement|null>;onPlaybackChange?:(state:TrailerPlaybackState)=>void}){
- const ownVideoRef=useRef<HTMLVideoElement>(null),videoRef=providedRef??ownVideoRef
- const containerRef=useRef<HTMLDivElement>(null)
- const [playback,setPlayback]=useState(initialPlayback)
- const [currentTime,setCurrentTime]=useState(0),[duration,setDuration]=useState(0)
- const [muted,setMuted]=useState(true),[volume,setVolume]=useState(.8)
- const [youtubeStarted,setYoutubeStarted]=useState(false),[useYoutubeFallback,setUseYoutubeFallback]=useState(false)
- const [errorMessage,setErrorMessage]=useState('')
- const source=useMemo(()=>sourceFor(movie),[movie])
-
- useEffect(()=>{setPlayback({...initialPlayback,loading:!!source.video});setCurrentTime(0);setDuration(0);setYoutubeStarted(false);setUseYoutubeFallback(false);setErrorMessage('')},[movie.id,source.video])
- useEffect(()=>{
-  const video=videoRef.current
-  if(!video||!source.video)return
-  const update=()=>setCurrentTime(video.currentTime||0)
-  const loaded=()=>{setDuration(Number.isFinite(video.duration)?video.duration:0);setPlayback(state=>({...state,loading:false,textureReady:source.texture&&video.readyState>=HTMLMediaElement.HAVE_CURRENT_DATA}))}
-  const ready=()=>setPlayback(state=>({...state,loading:false,textureReady:source.texture&&video.readyState>=HTMLMediaElement.HAVE_CURRENT_DATA}))
-  const waiting=()=>setPlayback(state=>({...state,loading:true}))
-  const play=()=>setPlayback(state=>({...state,playing:true,started:true,loading:false}))
-  const pause=()=>setPlayback(state=>({...state,playing:false}))
-  const error=()=>{setPlayback({...initialPlayback});setErrorMessage('This trailer could not be loaded.');setUseYoutubeFallback(!!source.youtube)}
-  video.addEventListener('loadedmetadata',loaded)
-  video.addEventListener('durationchange',loaded)
-  video.addEventListener('canplay',ready)
-  video.addEventListener('waiting',waiting)
-  video.addEventListener('playing',play)
-  video.addEventListener('pause',pause)
-  video.addEventListener('ended',pause)
-  video.addEventListener('timeupdate',update)
-  video.addEventListener('error',error)
-  if(video.readyState>=HTMLMediaElement.HAVE_CURRENT_DATA)ready()
-  return ()=>{
-   video.removeEventListener('loadedmetadata',loaded)
-   video.removeEventListener('durationchange',loaded)
-   video.removeEventListener('canplay',ready)
-   video.removeEventListener('waiting',waiting)
-   video.removeEventListener('playing',play)
-   video.removeEventListener('pause',pause)
-   video.removeEventListener('ended',pause)
-   video.removeEventListener('timeupdate',update)
-   video.removeEventListener('error',error)
+function loadYouTube(){
+ const host=window as YouTubeWindow
+ if(host.YT?.Player)return Promise.resolve(host.YT)
+ apiRequest??=new Promise<YouTubeAPI>((resolve,reject)=>{
+  const script=document.createElement('script')
+  const previous=host.onYouTubeIframeAPIReady
+  const done=()=>{
+   clearTimeout(timeout)
+   host.onYouTubeIframeAPIReady=previous
   }
- },[videoRef,source.video,source.texture,source.youtube])
- useEffect(()=>{onPlaybackChange?.(playback)},[playback,onPlaybackChange])
- useEffect(()=>()=>{
-  const video=videoRef.current
-  if(video){video.pause();video.removeAttribute('src');video.load()}
- },[videoRef])
+  const fail=()=>{done();script.remove();reject(new Error('YouTube player could not load.'))}
+  const timeout=window.setTimeout(fail,12000)
+  host.onYouTubeIframeAPIReady=()=>{
+   done()
+   if(host.YT?.Player)resolve(host.YT)
+   else fail()
+   previous?.()
+  }
+  script.onerror=fail
+  script.src='https://www.youtube.com/iframe_api'
+  document.head.append(script)
+ }).catch(error=>{apiRequest=undefined;throw error})
+ return apiRequest
+}
 
- const youtube=source.youtube
- const youtubeVisible=youtube&&(!source.video||useYoutubeFallback)
- const poster=<img className="trailer-poster" src={movie.poster} alt={movie.title+' poster'}/>
- async function togglePlay(){
-  const video=videoRef.current
-  if(!video)return
-  if(video.paused){
-   setPlayback(state=>({...state,loading:true}))
-   try{await video.play();setErrorMessage('')}catch{setPlayback(state=>({...state,playing:false,loading:false}));setErrorMessage('Playback was blocked or the trailer could not be played.')}
-  }else video.pause()
+type PlayerState={playing:boolean;loading:boolean;started:boolean;ready:boolean;muted:boolean;time:number;duration:number;error:string}
+const initial:PlayerState={playing:false,loading:false,started:false,ready:false,muted:true,time:0,duration:0,error:''}
+const formatTime=(seconds:number)=>`${Math.floor(seconds/60)}:${String(Math.floor(seconds%60)).padStart(2,'0')}`
+
+export function TrailerPlayer({movie,cinema,onPlaybackChange}:{
+ movie:Movie;cinema?:{screenHost:HTMLDivElement|null};onPlaybackChange?:(state:TrailerPlaybackState)=>void
+}){
+ const direct=videoUrl(movie.trailerTextureUrl)??videoUrl(movie.trailerUrl)
+ const youtube=youtubeId(movie.trailerUrl)
+ const [useYouTube,setUseYouTube]=useState(!direct)
+ const autoplay=!!cinema
+ const [requested,setRequested]=useState(autoplay)
+ const [directFailed,setDirectFailed]=useState(false)
+ const [state,setState]=useState(()=>({...initial,muted:!autoplay,loading:autoplay&&!!(direct||youtube)}))
+ const video=useRef<HTMLVideoElement>(null),embed=useRef<HTMLDivElement>(null)
+ const player=useRef<YouTubePlayer|null>(null)
+ const youtubeActive=!!youtube&&useYouTube&&requested&&!state.error
+ const host=cinema?.screenHost
+ const mountedEmbed=youtubeActive&&(!cinema||!!host)
+ const needsCors=!!direct&&(!!cinema||!!videoUrl(movie.trailerTextureUrl))
+ const update=(next:Partial<PlayerState>)=>setState(previous=>({...previous,...next}))
+
+ useEffect(()=>{
+  onPlaybackChange?.({playing:state.playing,started:state.started,textureReady:!useYouTube&&state.ready&&!state.error,
+   video:video.current??undefined,youtube:youtubeActive})
+ },[onPlaybackChange,state.playing,state.started,state.ready,state.error,useYouTube,youtubeActive])
+
+ useEffect(()=>{
+  const element=video.current
+  if(!autoplay||useYouTube||!element)return
+  let active=true
+  const start=async()=>{
+   try{
+    await element.play()
+   }catch(error){
+    if(!active||element.error)return
+    if(error instanceof DOMException&&error.name==='NotAllowedError'){
+     element.muted=true
+     update({muted:true})
+     try{await element.play();return}catch{if(!active||element.error)return}
+    }
+    update({loading:false})
+   }
+  }
+  void start()
+  return ()=>{active=false}
+ },[autoplay,direct,useYouTube])
+
+ useEffect(()=>{
+  const target=embed.current
+  if(!mountedEmbed||!youtube||!target)return
+  let disposed=false,mutedRetry=false,instance:YouTubePlayer|undefined
+  const fail=()=>{
+   if(!disposed)update({playing:false,loading:false,ready:false,error:'This YouTube trailer could not be played here.'})
+  }
+  const timeout=window.setTimeout(fail,18000)
+  loadYouTube().then(api=>{
+   if(disposed)return
+   const iframe=document.createElement('iframe')
+   iframe.title=movie.title+' official YouTube trailer'
+   iframe.allow='autoplay; encrypted-media; picture-in-picture'
+   iframe.allowFullscreen=true
+   iframe.referrerPolicy='strict-origin-when-cross-origin'
+   const params=new URLSearchParams({enablejsapi:'1',origin:location.origin,playsinline:'1',rel:'0'})
+   iframe.src='https://www.youtube.com/embed/'+youtube+'?'+params
+   target.append(iframe)
+   instance=new api.Player(iframe,{events:{
+    onReady:({target})=>{
+     if(disposed)return
+     clearTimeout(timeout)
+     player.current=target
+     if(autoplay)target.unMute()
+     else target.mute()
+     update({ready:true,loading:autoplay,muted:!autoplay})
+     target.playVideo()
+    },
+    onStateChange:({target,data})=>{
+     if(disposed)return
+     setState(previous=>({...previous,playing:data===1,loading:data===3,
+      started:previous.started||data===1,duration:target.getDuration()||0}))
+    },
+    onError:fail,
+    onAutoplayBlocked:()=>{
+     if(disposed)return
+     if(autoplay&&!mutedRetry&&player.current){
+      mutedRetry=true
+      player.current.mute()
+      update({muted:true})
+      player.current.playVideo()
+     }else update({playing:false,loading:false})
+    },
+   }})
+  }).catch(fail)
+  const timer=window.setInterval(()=>{
+   const active=player.current
+   if(active)update({time:active.getCurrentTime()||0,duration:active.getDuration()||0,muted:active.isMuted()})
+  },350)
+  return ()=>{
+   disposed=true
+   clearTimeout(timeout)
+   clearInterval(timer)
+   player.current=null
+   instance?.destroy()
+   target.replaceChildren()
+  }
+ },[mountedEmbed,host,movie.title,youtube,autoplay])
+
+ function directError(){
+  if(youtube){
+   setUseYouTube(true)
+   setRequested(autoplay)
+   setState({...initial,muted:!autoplay,loading:autoplay})
+  }else{
+   setDirectFailed(true)
+   update({playing:false,ready:false,loading:false,error:'This video could not be loaded.'})
+  }
  }
- function changeVolume(value:number){
-  setVolume(value);setMuted(value===0)
-  if(videoRef.current){videoRef.current.volume=value;videoRef.current.muted=value===0}
+ function togglePlay(){
+  if(useYouTube){
+   if(!requested||state.error){
+    setState({...initial,muted:!autoplay,loading:true})
+    setRequested(true)
+   }else if(state.playing)player.current?.pauseVideo()
+   else player.current?.playVideo()
+   return
+  }
+  const element=video.current
+  if(!element)return
+  if(!element.paused){element.pause();return}
+  update({loading:true,error:''})
+  void element.play().catch(()=>{
+   if(element.error)return
+   update({loading:false,error:'Playback could not start. Press play to try again.'})
+  })
  }
  function toggleMute(){
-  const next=!muted
-  setMuted(next)
-  if(videoRef.current)videoRef.current.muted=next
+  if(useYouTube){
+   const active=player.current
+   if(!active)return
+   if(state.muted)active.unMute()
+   else active.mute()
+  }else if(video.current)video.current.muted=!state.muted
+  update({muted:!state.muted})
  }
- function seek(value:number){
-  const video=videoRef.current
-  if(video&&duration){video.currentTime=value;setCurrentTime(value)}
+ function seek(time:number){
+  if(useYouTube)player.current?.seekTo(time,true)
+  else if(video.current)video.current.currentTime=time
+  update({time})
  }
  async function fullscreen(){
   try{
    if(document.fullscreenElement)await document.exitFullscreen()
-   else await containerRef.current?.requestFullscreen()
-  }catch{setPlayback(state=>({...state,loading:false}))}
+   else if(useYouTube)await embed.current?.requestFullscreen()
+   else if(video.current?.requestFullscreen)await video.current.requestFullscreen()
+   else (video.current as (HTMLVideoElement&{webkitEnterFullscreen?:()=>void})|null)?.webkitEnterFullscreen?.()
+  }catch{update({loading:false})}
  }
- const formatTime=(seconds:number)=>`${Math.floor(seconds/60)}:${String(Math.floor(seconds%60)).padStart(2,'0')}`
 
- return <div className="trailer-player" ref={containerRef}>
-  {source.video&&!useYoutubeFallback&&<div className="trailer-video-frame">
-   <video ref={videoRef} src={source.video} poster={movie.poster} preload="metadata" playsInline muted={muted}
-    crossOrigin={source.texture&&movie.trailerTextureUrl?'anonymous':undefined} aria-label={movie.title+' trailer video'}/>
-   {playback.loading&&<div className="trailer-loading" role="status"><span className="trailer-spinner"/>Loading trailer…</div>}
-   <div className="trailer-controls" aria-label="Trailer controls">
-    <button className="icon-button" type="button" aria-label={playback.playing?'Pause trailer':'Play trailer'} onClick={()=>void togglePlay()}><span className="sr-only">{playback.playing?'Pause':'Play'}</span>{playback.playing?<Pause size={17}/>:<Play size={17}/>}</button>
-    <input aria-label="Trailer progress" type="range" min="0" max={duration||0} step=".1" value={Math.min(currentTime,duration||0)} onChange={event=>seek(Number(event.target.value))} disabled={!duration}/>
-    <span className="trailer-time">{formatTime(currentTime)} / {formatTime(duration)}</span>
-    <button className="icon-button" type="button" aria-label={muted?'Unmute trailer':'Mute trailer'} onClick={toggleMute}>{muted?<VolumeX size={17}/>:<Volume2 size={17}/>}</button>
-    <input className="trailer-volume" aria-label="Trailer volume" type="range" min="0" max="1" step=".05" value={muted?0:volume} onChange={event=>changeVolume(Number(event.target.value))}/>
-    <button className="icon-button" type="button" aria-label="Fullscreen trailer" onClick={()=>void fullscreen()}><Maximize size={16}/></button>
-   </div>
-   {source.texture&&<span className="trailer-screen-note">This authorized video can play on the 3D cinema screen.</span>}
-   {!source.texture&&<span className="trailer-screen-note">This source plays here; the 3D cinema screen will show the movie poster.</span>}
-   {errorMessage&&!youtube&&<span className="trailer-screen-note" role="status">{errorMessage}</span>}
-  </div>}
-  {youtubeVisible&&<div className="trailer-video-frame trailer-youtube">
-   {youtubeStarted?<iframe title={movie.title+' official YouTube trailer'} src={`https://www.youtube-nocookie.com/embed/${youtube}?autoplay=1&controls=1&playsinline=1&rel=0`} allow="autoplay; encrypted-media; picture-in-picture; web-share" allowFullScreen referrerPolicy="strict-origin-when-cross-origin"/>:
-    <button className="trailer-youtube-poster" type="button" onClick={()=>setYoutubeStarted(true)} aria-label="Play official YouTube trailer">{poster}<span><Play size={21} fill="currentColor"/> Play official YouTube trailer</span></button>}
-   <span className="trailer-screen-note">YouTube’s embedded player provides its own playback and audio controls. The 3D cinema screen shows the movie poster.</span>
-   {youtubeStarted&&<a className="trailer-youtube-link" href={`https://www.youtube.com/watch?v=${youtube}`} target="_blank" rel="noreferrer">Open trailer on YouTube</a>}
-  </div>}
-  {!source.video&&!youtube&&<div className="trailer-unavailable">{poster}<div><strong>Trailer unavailable</strong><p className="muted compact">No authorized trailer is available for {movie.title} yet.</p></div></div>}
-  {source.video&&playback.started&&!playback.textureReady&&<p className="muted compact">3D playback is unavailable for this source; the cinema screen will show the poster.</p>}
-  {source.video&&useYoutubeFallback&&<p className="notice" role="status">The direct trailer could not be played. Use the official YouTube player instead.</p>}
+ const poster=<img className="trailer-poster" src={movie.poster} alt={movie.title+' poster'}/>
+ if(!direct&&!youtube)return <div className="trailer-unavailable">{!cinema&&poster}<div><strong>Trailer unavailable</strong><p className="muted compact">No trailer is available for {movie.title}.</p></div></div>
+
+ const iframe=<div className={cinema?'cinema-youtube-frame':'trailer-video-frame trailer-youtube'} ref={embed}/>
+ return <div className={'trailer-player'+(cinema?' cinema-trailer-player':'')}>
+  {!useYouTube&&direct&&!directFailed&&<video className={cinema?'cinema-video-source':'trailer-direct-video'} ref={video} crossOrigin={needsCors?'anonymous':undefined}
+   src={direct} poster={movie.poster} preload={autoplay?'auto':'none'} playsInline muted={state.muted}
+   loop={autoplay&&direct.startsWith(location.origin+import.meta.env.BASE_URL+'trailers/')}
+   aria-label={movie.title+' trailer video'} onVolumeChange={event=>update({muted:event.currentTarget.muted})}
+   onCanPlay={()=>update({ready:true,loading:false})}
+   onDurationChange={event=>update({duration:Number.isFinite(event.currentTarget.duration)?event.currentTarget.duration:0})}
+   onTimeUpdate={event=>update({time:event.currentTarget.currentTime})}
+   onWaiting={()=>update({loading:true})} onPlaying={()=>update({ready:true,playing:true,started:true,loading:false,error:''})}
+   onPause={()=>update({playing:false,loading:false})} onEnded={()=>update({playing:false,loading:false})}
+   onError={directError}/>}
+  {!cinema&&(directFailed||useYouTube&&!mountedEmbed)&&poster}
+  {mountedEmbed&&(host?createPortal(iframe,host):iframe)}
+  <div className="trailer-controls" role="group" aria-label="Trailer controls">
+   {!(cinema&&state.loading&&!state.started)&&<button className={cinema?'button secondary small cinema-trailer-play':'icon-button'}
+    type="button" aria-label={state.playing?'Pause trailer':state.started?'Resume trailer':'Play trailer'}
+    disabled={useYouTube?(requested&&!state.ready&&!state.error):directFailed}
+    onClick={togglePlay}>{state.playing?<Pause size={17}/>:<Play size={17}/>}
+    {cinema&&<span>{state.playing?'Pause trailer':state.started?'Resume trailer':'Play trailer'}</span>}</button>}
+   {cinema?<>
+    {state.muted&&state.ready&&<button className="button secondary small cinema-trailer-play" type="button" onClick={toggleMute}>
+     <Volume2 size={17}/> Enable sound
+    </button>}
+    <span className="muted compact">{movie.title} trailer</span>
+   </>:<>
+    <input aria-label="Trailer progress" type="range" min={0} max={state.duration} step=".1" value={Math.min(state.time,state.duration)}
+     onChange={event=>seek(Number(event.target.value))} disabled={!state.duration}/>
+    <span className="trailer-time">{formatTime(state.time)} / {formatTime(state.duration)}</span>
+    <button className="icon-button" type="button" aria-label={state.muted?'Unmute trailer':'Mute trailer'}
+     disabled={useYouTube&&!state.ready} onClick={toggleMute}>{state.muted?<VolumeX size={17}/>:<Volume2 size={17}/>}</button>
+    <button className="icon-button" type="button" aria-label="Fullscreen trailer" disabled={!state.ready} onClick={()=>void fullscreen()}><Maximize size={16}/></button>
+   </>}
+  </div>
+  {state.loading&&<p className="trailer-screen-note" role="status">Loading trailer…</p>}
+  {state.error&&<p className="trailer-screen-note" role="status">{state.error}{useYouTube&&youtube&&
+   <> <a href={'https://www.youtube.com/watch?v='+youtube} target="_blank" rel="noreferrer">Open on YouTube</a></>}</p>}
  </div>
 }

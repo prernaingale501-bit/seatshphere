@@ -61,7 +61,7 @@ test('partner application, admin approval, catalog management, and partner show 
  expect(['available','unavailable']).toContain(currentState)
  await page.getByLabel('Seat ID').selectOption(seatId!)
  await page.getByRole('button',{name:'Toggle seat availability'}).click()
- await expect(page.locator('.tag').filter({hasText:seatId!})).toContainText(currentState==='available'?'unavailable':'available')
+ await expect(page.locator('.tag').filter({hasText:new RegExp('^'+seatId+' · ')})).toContainText(currentState==='available'?'unavailable':'available')
 })
 
 test('support submissions resolve with a simulated notification, and price alerts are removable',async({page})=>{

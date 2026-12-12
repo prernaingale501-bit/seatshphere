@@ -83,7 +83,7 @@ seatsphere/
 │   │   │   │   ├── Experience.tsx
 │   │   │   │   ├── TheatreInterior.tsx
 │   │   │   │   ├── walkLayout.ts
-│   │   │   │   └── WalkthroughCamera.tsx
+│   │   │   │   └── theatreLayout.ts
 │   │   │   ├── appearance.ts
 │   │   │   ├── auditorium.ts
 │   │   │   ├── BestSeatFinder.tsx
@@ -146,18 +146,22 @@ The showtime repository filters the complete selected-city inventory by movie, d
 
 ## Try the interactive auditorium
 
-1. Open **Compare Prices**, choose a movie, open a show and choose **Select seats**. The **2D Map** opens first. Select an available seat, change categories, and try **Find Best Seats** to highlight an available adjacent block.
-2. Open **3D View** to start the **Walkthrough** at the theatre entrance. Use WASD, arrow keys, or hold an on-screen arrow to walk. Drag to look around and toggle **Showtime lights** to dim the room. **Back to entrance** resets your position. Switch to **Seat overview** for orbit, zoom, pan, top view, and selected-seat focus. Click or tap a chair in either mode to select or deselect it.
-3. Select two seats, then choose **View From My Seat** and switch between them in the preview. Compare their estimated distances, angles and screen coverage. Changing showtimes opens the inventory for the new show.
-4. Continue to checkout to verify that seat prices, fees, taxes and any coupon discount match the booking total.
+1. Open **Compare Prices**, choose a movie and showtime, then choose **Select seats**. The 3D auditorium opens on the seating plan. Drag to orbit, scroll to zoom, or switch to **2D Map**.
+2. Click or tap an available chair to select it and move to its seated sightline. Drag to look around, or choose **Return to auditorium** to see every row. The seat information panel and booking summary follow the shared selection.
+3. Use **View From My Seat** or the seat information panel to open a seat view. The **Find a seat by number** menu provides keyboard access to 3D seat selection.
+4. Continue to checkout for the selected seats, prices, fees, taxes and applicable discounts.
 
-The 3D module loads when the user opens the canvas or first-person preview. It uses React Three Fiber and Drei with shared, instanced chair meshes, one seat-label texture per canvas and on-demand frames. On browsers without usable WebGL, the interface offers a return to the working 2D map.
+The lazy-loaded auditorium uses React Three Fiber and Drei. Instanced chairs, baked contact shadows, a shared seat-label texture and on-demand rendering keep draw calls and idle work low. The same scene switches from a cutaway to the enclosed theatre at the selected seat. Guests can switch back to the 2D map if WebGL fails.
+
+### Auditorium trailers
+
+Set each movie's optional `trailerUrl` in the catalog or when adding a movie in the admin demo. The bundled fictional movies ship with short demo teasers with an original instrumental score. Movies without a trailer URL show their artwork. An embeddable YouTube URL uses the IFrame Player API and a perspective-aligned player behind the WebGL canvas. A direct MP4 or WebM uses the media element as a Three.js video texture. The existing optional `trailerTextureUrl` takes precedence when present, with YouTube as a fallback if the direct source fails. Use authorized assets and serve cross-origin direct files with an appropriate `Access-Control-Allow-Origin` header. The GitHub Pages application origin is `https://prernaingale501-bit.github.io`. Trailers start when the 3D auditorium opens. If the browser blocks autoplay with sound, playback starts muted and the controls offer **Enable sound**. Bundled teasers loop until paused.
 
 ### Estimated seat scores
 
-Each hall has a mock curved screen, variable-length rows and an elevation for each row. The score starts at 100 and deducts for deviation from a 41° horizontal viewing angle, lateral offset, off-centre angle, vertical sightline and distance from the preferred row. Premium categories can earn a small comfort bonus. Scores are clamped to 0–100 and described as Excellent (85–100), Very Good (75–84), Good (60–74), Average (40–59) or Poor (below 40). Screen coverage is the horizontal screen angle as a share of the modelled 78° first-person field of view.
+Each hall has a modelled cinema screen, variable-length rows and an elevation for each row. The score starts at 100 and deducts for deviation from a 41° horizontal viewing angle, lateral offset, off-centre angle, vertical sightline and distance from the preferred row. Premium categories can earn a small comfort bonus. Scores are clamped to 0–100 and described as Excellent (85–100), Very Good (75–84), Good (60–74), Average (40–59) or Poor (below 40). Screen coverage is the horizontal screen angle as a share of the modelled 78° first-person field of view.
 
-The finder ranks available runs within the same row and aisle section. Overall, budget, premium, couple, family and group options apply their own weighting to sightline, price, comfort or aisle access. A sold or otherwise unavailable seat cannot enter a recommendation. The score and the first-person camera both use the same coordinates and screen dimensions. Per-show category overrides live on the show record and are resolved by `src/data/mock/prices.ts`.
+The finder ranks available runs within the same row and aisle section. For larger parties, it can find seats across two successive rows in the same section. Overall, budget, premium, couple, family and group options apply their own weighting to sightline, price, comfort or aisle access. A sold or otherwise unavailable seat cannot enter a recommendation. The score and the first-person camera both use the same coordinates and screen dimensions. Per-show category overrides live on the show record and are resolved by `src/data/mock/prices.ts`.
 
 ## Demo booking
 

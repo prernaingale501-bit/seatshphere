@@ -1,6 +1,7 @@
+import { Html } from '@react-three/drei'
 import { useThree } from '@react-three/fiber'
-import { useEffect,useMemo } from 'react'
-import { CanvasTexture,PlaneGeometry,SRGBColorSpace,VideoTexture } from 'three'
+import { useEffect,useLayoutEffect,useMemo } from 'react'
+import { CanvasTexture,SRGBColorSpace,VideoTexture } from 'three'
 import type { Auditorium } from '../auditorium'
 import { TheatreInterior,TheatreLights } from './TheatreInterior'
 
@@ -36,26 +37,33 @@ function screenTexture(name:string,immersive:boolean) {
  return texture
 }
 
-function curvePlane(width:number,height:number,curve:number){
- const geometry=new PlaneGeometry(width,height,28,1)
- const position=geometry.attributes.position
- for(let i=0;i<position.count;i++)position.setZ(i,curve*(position.getX(i)/(width/2))**2)
- geometry.computeVertexNormals()
- return geometry
+function YouTubeScreen({height,onHost}:{height:number;onHost:(element:HTMLDivElement|null)=>void}){
+ const canvas=useThree(state=>state.gl.domElement)
+ // Drei updates these canvas styles while its depth mask is mounted.
+ useLayoutEffect(()=>()=>{canvas.style.removeProperty('z-index');canvas.style.removeProperty('position');canvas.style.removeProperty('pointer-events')},[canvas])
+ return <Html transform occlude="blending" position={[0,0,.008]} distanceFactor={height*400/360}
+  zIndexRange={[8,0]} pointerEvents="none" style={{width:640,height:360}}>
+  <div className="cinema-youtube-host" ref={onHost}/>
+ </Html>
 }
 
-function CinemaScreen3D({hall,immersive,artwork,showtime,trailerVideo}:{hall:Auditorium;immersive:boolean;artwork?:string;showtime:boolean;trailerVideo?:HTMLVideoElement}){
+function CinemaScreen3D({hall,immersive,artwork,trailerVideo,youtube,onScreenHost}:{
+ hall:Auditorium;immersive:boolean;artwork:string;trailerVideo?:HTMLVideoElement;youtube:boolean;
+ onScreenHost:(element:HTMLDivElement|null)=>void
+}){
  const invalidate=useThree(state=>state.invalidate)
- const {width,height,curve,bottom}=hall.screen
- const surface=useMemo(()=>curvePlane(width,height,curve),[width,height,curve])
- const surround=useMemo(()=>curvePlane(width+.25,height+.25,curve),[width,height,curve])
+ const {width,height,bottom}=hall.screen
  const label=useMemo(()=>screenTexture(hall.name,immersive),[hall.name,immersive,artwork])
- const videoTexture=useMemo(()=>trailerVideo?new VideoTexture(trailerVideo):null,[trailerVideo])
- useEffect(()=>()=>{surface.dispose();surround.dispose()},[surface,surround])
+ const videoTexture=useMemo(()=>{
+  if(!trailerVideo)return
+  const texture=new VideoTexture(trailerVideo)
+  texture.colorSpace=SRGBColorSpace
+  return texture
+ },[trailerVideo])
  useEffect(()=>()=>videoTexture?.dispose(),[videoTexture])
  useEffect(()=>{
-  if(!artwork)return ()=>label.dispose()
   const image=new Image()
+  if(/^https?:/.test(artwork))image.crossOrigin='anonymous'
   image.onload=()=>{
    const canvas=label.image as HTMLCanvasElement
    const ctx=canvas.getContext('2d')!
@@ -65,16 +73,21 @@ function CinemaScreen3D({hall,immersive,artwork,showtime,trailerVideo}:{hall:Aud
    label.needsUpdate=true
    invalidate()
   }
-  image.src=/^(?:https?:|blob:|data:)/.test(artwork)||artwork.startsWith(import.meta.env.BASE_URL)
-   ?artwork:import.meta.env.BASE_URL+artwork.replace(/^\//,'')
+  image.src=artwork
   return ()=>{image.onload=null;label.dispose()}
  },[artwork,label,invalidate])
+ const videoRatio=trailerVideo?.videoWidth&&trailerVideo.videoHeight?trailerVideo.videoWidth/trailerVideo.videoHeight:16/9
  return <group position={[0,bottom+height/2,.04]}>
-  <mesh position={[0,0,-.045]}><primitive object={surround} attach="geometry"/><meshStandardMaterial color="#a27c4a" metalness={.35} roughness={.68}/></mesh>
-  <mesh name={trailerVideo?'movie-trailer-video-screen':'movie-poster-screen'}>
-   <primitive object={surface} attach="geometry"/>
-   <meshBasicMaterial map={videoTexture??label} color={showtime?'#ffffff':'#ccbfb9'} toneMapped={false}/>
+  <mesh position={[0,0,-.055]}><boxGeometry args={[width+.22,height+.22,.08]}/><meshStandardMaterial color="#483832" roughness={.74}/></mesh>
+  <mesh name="cinema-screen">
+   <planeGeometry args={[width,height]}/>
+   <meshBasicMaterial map={videoTexture||youtube?null:label} color={videoTexture||youtube?'#080808':'#ffffff'} toneMapped={false}/>
   </mesh>
+  {videoTexture&&<mesh name="movie-trailer-video-screen" position={[0,0,.005]}>
+   <planeGeometry args={[Math.min(width,height*videoRatio),Math.min(height,width/videoRatio)]}/>
+   <meshBasicMaterial map={videoTexture} toneMapped={false}/>
+  </mesh>}
+  {youtube&&<YouTubeScreen height={height} onHost={onScreenHost}/>}
  </group>
 }
 
@@ -94,16 +107,18 @@ function VideoFrameInvalidation({video,playing}:{video:HTMLVideoElement;playing:
  return null
 }
 
-function CinemaFloor3D({hall,immersive}:{hall:Auditorium;immersive:boolean}) {
- const floor='#23232f'
- const aisle='#373543'
+const aisles=(hall:Auditorium)=>[-hall.aisleX,0,hall.aisleX]
+
+function CinemaFloor3D({hall}:{hall:Auditorium}) {
+ const floor='#231e23'
+ const aisle='#342c30'
  const first=hall.rows[0]
  return <group>
   <mesh position={[0,-.26,hall.depth/2-.45]}>
    <boxGeometry args={[hall.width,.5,hall.depth+.94]}/><meshStandardMaterial color="#171721" roughness={.98}/>
   </mesh>
   <mesh position={[0,.01,1.19]}>
-   <boxGeometry args={[hall.width*.82,.14,2.5]}/><meshStandardMaterial color="#24212d" roughness={.94}/>
+   <boxGeometry args={[hall.width*.82,.14,2.5]}/><meshStandardMaterial color="#302822" roughness={.83}/>
   </mesh>
   {hall.rows.map((row,i)=>{
    const rowZ=row.z
@@ -112,53 +127,32 @@ function CinemaFloor3D({hall,immersive}:{hall:Auditorium;immersive:boolean}) {
     <mesh position={[0,row.y-baseHeight/2,rowZ]}>
      <boxGeometry args={[hall.width,baseHeight,hall.rowDepth+.015]}/><meshStandardMaterial color={floor} roughness={.97}/>
     </mesh>
-    {[-hall.aisleX,hall.aisleX].map(x=><group key={x} position={[x,row.y,rowZ]}>
+    {aisles(hall).map(x=><group key={x} position={[x,row.y,rowZ]}>
      <mesh position={[0,.013,0]}><boxGeometry args={[.92,.025,hall.rowDepth]}/><meshStandardMaterial color={aisle} roughness={.95}/></mesh>
-     <mesh position={[0,.023,-hall.rowDepth/2+.043]}><boxGeometry args={[.78,.027,.042]}/><meshBasicMaterial color={i%2===0?'#bf8845':'#83572e'}/></mesh>
+     <mesh position={[0,.024,-hall.rowDepth/2+.045]}><boxGeometry args={[.88,.025,.075]}/><meshStandardMaterial color="#19171a" roughness={.65}/></mesh>
+     {[-.3,.3].map(edge=><mesh key={edge} position={[edge,.039,-hall.rowDepth/2+.045]}>
+      <boxGeometry args={[.15,.006,.029]}/><meshBasicMaterial color="#f3af61"/>
+     </mesh>)}
      {i>0&&<mesh position={[0,-.067,-hall.rowDepth/2-.072]}><boxGeometry args={[.9,.13,.16]}/><meshStandardMaterial color={aisle} roughness={.9}/></mesh>}
     </group>)}
    </group>
   })}
-  {[-hall.aisleX,hall.aisleX].map(x=><mesh key={x} position={[x,.015,(first.z-hall.rowDepth/2+2.45)/2]}>
+  {aisles(hall).map(x=><mesh key={x} position={[x,.015,(first.z-hall.rowDepth/2+2.45)/2]}>
    <boxGeometry args={[.9,.025,first.z-hall.rowDepth/2-2.45]}/><meshStandardMaterial color={aisle} roughness={.95}/>
   </mesh>)}
-  {!immersive&&<mesh position={[0,1.15,hall.depth-.42]}><boxGeometry args={[hall.width,2.3,.85]}/><meshStandardMaterial color={floor}/></mesh>}
  </group>
 }
 
-function SideWalls({hall}:{hall:Auditorium}){
- const backWidth=hall.width+.22
- const wallHeight=3.55
- return <group>
-  <mesh position={[0,3.01,-.32]}><boxGeometry args={[backWidth,6.02,.42]}/><meshStandardMaterial color="#1c1a28" roughness={.91}/></mesh>
-  {[-1,1].map(side=><group key={side}>
-   <mesh position={[side*(hall.width/2+.1),wallHeight/2,hall.depth*.49]}>
-    <boxGeometry args={[.22,wallHeight,hall.depth+.4]}/><meshStandardMaterial color="#212032" roughness={.95}/>
-   </mesh>
-   {Array.from({length:8},(_,i)=><group key={i} position={[side*(hall.width/2-.04),1.07,1.25+i*2.1]}>
-    <mesh position={[0,.65,0]}><boxGeometry args={[.09,2.43,1.62]}/><meshStandardMaterial color={i%2?'#292439':'#262234'} roughness={.95}/></mesh>
-    <mesh position={[-side*.055,.93,.85]}><boxGeometry args={[.04,1.34,.035]}/><meshBasicMaterial color={i%2?'#c28a4a':'#7b542e'}/></mesh>
-    <mesh position={[-side*.032,-.6,0]}><boxGeometry args={[.03,.035,1.8]}/><meshBasicMaterial color="#7d552b"/></mesh>
-   </group>)}
-   <mesh position={[side*(hall.screen.width/2+.8),3.15,-.065]}>
-    <boxGeometry args={[.075,4.2,.06]}/><meshBasicMaterial color="#c88e4b"/>
-   </mesh>
-  </group>)}
- </group>
-}
-
-export function AuditoriumScene({hall,immersive=false,artwork,showtime=false,trailerVideo,trailerPlaying=false}:{hall:Auditorium;immersive?:boolean;artwork?:string;showtime?:boolean;trailerVideo?:HTMLVideoElement;trailerPlaying?:boolean}){
+export function AuditoriumScene({hall,immersive,artwork,trailerVideo,trailerPlaying,youtube,onScreenHost}:{
+ hall:Auditorium;immersive:boolean;artwork:string;trailerVideo?:HTMLVideoElement;trailerPlaying:boolean;youtube:boolean;
+ onScreenHost:(element:HTMLDivElement|null)=>void
+}){
  return <>
-  <color attach="background" args={['#11111a']}/>
   {trailerVideo&&<VideoFrameInvalidation video={trailerVideo} playing={trailerPlaying}/>}
-  {immersive?<TheatreLights hall={hall} showtime={showtime}/>:<>
-  <hemisphereLight color="#d7deff" groundColor="#776068" intensity={1.5}/>
-  <directionalLight color="#fff1de" intensity={2} position={[1,9,11]}/>
-  <pointLight color="#8ea8eb" intensity={75} distance={18} decay={2} position={[0,4,1.9]}/>
-  <pointLight color="#ffc07b" intensity={56} distance={14} decay={2} position={[-3,5,12]}/>
-  </>}
-  <CinemaFloor3D hall={hall} immersive={immersive}/>
-  {immersive?<TheatreInterior hall={hall} showtime={showtime}/>:<SideWalls hall={hall}/>}
-  <CinemaScreen3D hall={hall} immersive={immersive} artwork={artwork} showtime={showtime} trailerVideo={trailerVideo}/>
+  <TheatreLights hall={hall} showtime={trailerPlaying||youtube}/>
+  {!immersive&&<directionalLight color="#ffe6cc" intensity={1.25} position={[1,9,11]}/>}
+  <CinemaFloor3D hall={hall}/>
+  <TheatreInterior hall={hall} cutaway={!immersive} showtime={trailerPlaying||youtube}/>
+  <CinemaScreen3D hall={hall} immersive={immersive} artwork={artwork} trailerVideo={trailerVideo} youtube={youtube} onScreenHost={onScreenHost}/>
  </>
 }

@@ -1,14 +1,12 @@
 import { CalendarDays, Clock3, Film, MapPin, Play } from 'lucide-react'
-import type { RefObject } from 'react'
 import { Field,Poster } from '../../components/ui'
-import { TrailerPlayer,type TrailerPlaybackState } from '../../components/MovieTrailerPlayer'
+import { TrailerPlayer } from '../../components/MovieTrailerPlayer'
 import type { Cinema, Movie, Show } from '../../types'
 import { dateLabel,timeLabel } from '../../utils/format'
 
-export function ShowtimeSelector({show,movie,cinema,dates,shows,onDate,onShow,videoRef,onPlaybackChange}:{
+export function ShowtimeSelector({show,movie,cinema,dates,shows,onDate,onShow,showTrailer}:{
  show:Show;movie:Movie;cinema:Cinema;dates:string[];shows:Show[];
- onDate:(date:string)=>void;onShow:(showId:string)=>void;videoRef:RefObject<HTMLVideoElement|null>;
- onPlaybackChange:(state:TrailerPlaybackState)=>void
+ onDate:(date:string)=>void;onShow:(showId:string)=>void;showTrailer:boolean
 }) {
  return <section className="panel seat-show">
   <div className="seat-show-info">
@@ -19,10 +17,10 @@ export function ShowtimeSelector({show,movie,cinema,dates,shows,onDate,onShow,vi
      <span className="row"><Clock3 size={14}/>{timeLabel(show.time)}</span><span className="tag">{show.format}</span>
     </div>
    </div></div>
-   <details className="seat-trailer">
+   {showTrailer&&<details className="seat-trailer">
     <summary className="button secondary small"><Play size={15}/>Watch Trailer</summary>
-    <div className="seat-trailer-content"><TrailerPlayer key={movie.id} movie={movie} videoRef={videoRef} onPlaybackChange={onPlaybackChange}/></div>
-   </details>
+    <div className="seat-trailer-content"><TrailerPlayer key={movie.id} movie={movie}/></div>
+   </details>}
   </div>
   <div className="seat-show-fields">
    <Field label="Show date"><select value={show.date} onChange={e=>onDate(e.target.value)}>

@@ -6,11 +6,11 @@ const degrees=(radians:number)=>radians*180/Math.PI
 
 export function seatMetrics(seat:Seat,hall:Auditorium) {
  const {x,y,z}=seat.position
- const {width,bottom,height,curve}=hall.screen
+ const {width,bottom,height}=hall.screen
  const eyeHeight=y+(isLoungeSeat(seat)?1.12:1.19)
  const screenHeight=bottom+height/2
  const distance=Math.hypot(x,z)
- const screenAngle=degrees(Math.atan2(width/2-x,z-curve)+Math.atan2(width/2+x,z-curve))
+ const screenAngle=degrees(Math.atan2(width/2-x,z-.04)+Math.atan2(width/2+x,z-.04))
  const offCentre=degrees(Math.atan2(Math.abs(x),z))
  const verticalAngle=degrees(Math.atan2(screenHeight-eyeHeight,distance))
  const screenFill=Math.min(100,Math.round(screenAngle/previewHorizontalFov*100))
