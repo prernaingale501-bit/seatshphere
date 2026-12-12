@@ -21,6 +21,9 @@ const Assistant=lazy(()=>import('../pages/Extras').then(m=>({default:m.Assistant
 const GroupPlanner=lazy(()=>import('../pages/Extras').then(m=>({default:m.GroupPlanner})))
 const About=lazy(()=>import('../pages/Extras').then(m=>({default:m.About})))
 const Contact=lazy(()=>import('../pages/Extras').then(m=>({default:m.Contact})))
+const AdminDashboard=lazy(()=>import('../pages/Management').then(m=>({default:m.AdminDashboard})))
+const PartnerRegistration=lazy(()=>import('../pages/Management').then(m=>({default:m.PartnerRegistration})))
+const PartnerDashboard=lazy(()=>import('../pages/Management').then(m=>({default:m.PartnerDashboard})))
 function SeatRoute(){const {showId}=useParams();return <Seats key={showId}/>}
 export function App(){
  return <MotionConfig reducedMotion="user"><Suspense fallback={<div className="wrap page" role="status">Loading SeatSphere…</div>}><Routes><Route element={<Shell/>}>
@@ -32,6 +35,7 @@ export function App(){
  <Route path="offers" element={<Offers/>}/><Route path="offers/:code" element={<Offers/>}/>
  <Route path="login" element={<Auth key="login"/>}/><Route path="register" element={<Auth key="register" registering/>}/><Route path="profile" element={<Profile/>}/>
  <Route path="ai-assistant" element={<Assistant/>}/><Route path="group-planner" element={<GroupPlanner/>}/><Route path="about" element={<About/>}/><Route path="contact" element={<Contact/>}/>
+ <Route path="admin" element={<AdminDashboard/>}/><Route path="partner/register" element={<PartnerRegistration/>}/><Route path="partner/dashboard" element={<PartnerDashboard/>}/>
  <Route path="*" element={<div className="wrap page"><Empty>Page not found. <Link className="text-link" to="/">Return home</Link></Empty></div>}/>
  </Route></Routes></Suspense></MotionConfig>
 }

@@ -15,14 +15,14 @@ npm ci
 npm run dev
 ```
 
-Open the URL printed by Vite. Run `npm run build` for TypeScript checks and the production bundle, then `npm run preview` to inspect that bundle. Configure the production static host to serve `index.html` for client-side routes.
+Open the URL printed by Vite. Run `npm run build` for TypeScript checks and the production bundle, then `npm run preview` to inspect that bundle. Configure the production static host to serve `index.html` for client-side routes. `npm run build:pages` builds for the GitHub Pages project subpath.
 
 ```sh
 npx playwright install chromium
 npm test
 ```
 
-To use a Chromium-based browser already installed locally, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to its executable path. The browser suite covers movie and cinema discovery, price eligibility, mixed-category pricing, WebGL seat picking and camera controls, seat previews, show switching, WebGL fallback, mobile layout, checkout, payment retries, and PDF download.
+To use a Chromium-based browser already installed locally, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to its executable path. The browser suite covers movie and cinema discovery, price eligibility, mixed-category pricing, WebGL seat picking and camera controls, seat previews, show switching, WebGL fallback, mobile layout, partner application and approval, catalog and inventory management, support, price alerts, referrals, checkout, payment retries, and PDF download.
 
 ## Project structure
 
@@ -164,6 +164,18 @@ The finder ranks available runs within the same row and aisle section. Overall, 
 Select a showtime and quantity, then pick seats or request an adjacent group. Review the price breakdown, apply a coupon and choose a simulated payment outcome. A successful payment is required before the booking repository checks current browser inventory and creates the booking. Failed or pending payment can be retried. The resulting ticket can be downloaded as a PDF, displayed as a QR code, shared or added to a calendar. Browser storage persists bookings, profile settings, favourites, alerts and active drafts. Confirmed demo bookings occupy the selected seats, and eligible simulated cancellations release them.
 
 The demo login accepts a display name and email or a preconfigured guest profile. Checkout takes a payment method and a simulated outcome without payment credentials. There is no account server or cross-device inventory.
+
+## Admin and partner demo
+
+- Open `/admin` to enter the browser-only admin demo. Manage demo movies, cinemas, showtimes and seat availability; review partner applications; resolve support tickets; and inspect booking, refund and sales summaries.
+- Open `/partner/register` to submit a cinema for demo approval. Admin approval creates a local venue. Sign in with the contact email and open `/partner/dashboard` to add showtimes and inspect generated seat inventory.
+- `/contact` creates a locally stored support ticket. `/profile` manages price alerts, referrals, demo loyalty points and vouchers.
+
+These are functional simulations, not production access controls. Browser storage can be edited by its user, demo admin entry is not authentication, seat locks do not coordinate across devices, refunds are not sent to a payment provider, and notifications are only recorded as simulated events. Never use these routes to manage real customers, venues, bookings or payments.
+
+## Integration boundary
+
+The UI currently selects mock repositories. `src/services/api/contracts.ts` describes the domain boundaries and `src/services/api/live.ts` plus `src/services/api/client.ts` provide a typed HTTPS HTTP adapter for future server endpoints. The live adapter can be constructed with `VITE_DATA_PROVIDER=live` and `VITE_API_BASE_URL`, but the UI intentionally remains on mock repositories until an authenticated backend, server-side authorization, provider configuration, validation and production tests are available. Do not put secret keys in Vite environment variables.
 
 ## Connecting a backend
 

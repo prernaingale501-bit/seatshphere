@@ -11,9 +11,9 @@ import { useAppSelector } from '../hooks/store'
 import { dateLabel,day,money,periods,timeLabel,today } from '../utils/format'
 import type { Category,City,Format } from '../types'
 import type { PriceResult } from '../services/api/contracts'
-const movies=movieRepo.list().filter(m=>!m.upcoming)
 export function Compare(){
  const {city:defaultCity,bookings}=useAppSelector(s=>s),[params,setParams]=useSearchParams()
+ const movies=movieRepo.list().filter(m=>!m.upcoming)
  const city=cities.find(c=>c===params.get('city'))??defaultCity
  const movie=movies.find(m=>m.id===params.get('movie'))??movies[0]
  const date=params.get('date')??today

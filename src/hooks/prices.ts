@@ -3,7 +3,7 @@ import { useAppSelector } from './store'
 import { priceRepo } from '../services/repositories'
 import { today } from '../utils/format'
 export function usePrices(){
- const {city,bookings}=useAppSelector(s=>s)
+ const {city,bookings,managedMovies,managedCinemas,managedShows,holds,seatOverrides}=useAppSelector(s=>s)
  return useMemo(()=>{
   const all=priceRepo.compare({city,date:today},bookings)
   const moviePrices=new Map<string,number>(),cinemaPrices=new Map<string,number>()
@@ -12,5 +12,5 @@ export function usePrices(){
    if(!cinemaPrices.has(show.cinemaId))cinemaPrices.set(show.cinemaId,price)
   }
   return {all,moviePrices,cinemaPrices}
- },[city,bookings])
+ },[city,bookings,managedMovies,managedCinemas,managedShows,holds,seatOverrides])
 }

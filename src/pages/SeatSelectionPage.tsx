@@ -5,7 +5,7 @@ import { Link,useNavigate,useParams,useSearchParams } from 'react-router-dom'
 import { Empty,PageTitle,Steps } from '../components/ui'
 import { categoryFromValue } from '../data/mock/ticketCategories'
 import { useAppDispatch,useAppSelector } from '../hooks/store'
-import { cinemaRepo,movieRepo,seatRepo,showRepo } from '../services/repositories'
+import { cinemaRepo,movieRepo,seatHoldRepo,seatRepo,showRepo } from '../services/repositories'
 import { actions } from '../store'
 import type { Category,Show } from '../types'
 import { day,money } from '../utils/format'
@@ -33,6 +33,7 @@ export default function SeatSelectionPage(){
 function SeatExperience({show}:{show:Show}){
  const [params,setParams]=useSearchParams(),navigate=useNavigate(),dispatch=useAppDispatch()
  const bookings=useAppSelector(state=>state.bookings)
+ const vouchers=useAppSelector(state=>state.user?.vouchers??[])
  const draft=useAppSelector(state=>state.draft)
  const seatSelection=useAppSelector(state=>state.seatSelection)
  const [view,setView]=useState<'2d'|'3d'>(params.get('view')==='3d'?'3d':'2d')
@@ -82,7 +83,7 @@ function SeatExperience({show}:{show:Show}){
   seat,score:seatMetrics(seat,hall).score,selected:selectedIds.includes(seat.id),
   suggested:recommendedIds.has(seat.id),filtered:!!category&&seat.category!==category,
  }]))
- const totals=quote(show,selected,savedDraft?.coupon??'',bookings)
+ const totals=quote(show,selected,savedDraft?.coupon??'',bookings,vouchers)
 
  function saveSeats(seatIds:string[],nextQuantity=quantity){
   dispatch(actions.seatSelection({showId:show.id,quantity:nextQuantity,seatIds}))
@@ -111,8 +112,12 @@ function SeatExperience({show}:{show:Show}){
  }
  function checkout(){
   if(selected.length!==quantity)return
-  dispatch(actions.draft({showId:show.id,seatIds:selectedIds,coupon:savedDraft?.coupon??''}))
-  navigate('/checkout')
+  try{
+   if(savedDraft?.holdId)seatHoldRepo.release(savedDraft.holdId)
+   const hold=seatHoldRepo.create(show.id,selectedIds)
+   dispatch(actions.draft({showId:show.id,seatIds:selectedIds,coupon:savedDraft?.coupon??'',holdId:hold.id}))
+   navigate('/checkout')
+  }catch(error){setMessage((error as Error).message)}
  }
  const checkoutButton=(className:string)=><button type="button" className={'button primary '+className} disabled={selected.length!==quantity} onClick={checkout}>
   Continue to checkout <ArrowRight size={16}/>
