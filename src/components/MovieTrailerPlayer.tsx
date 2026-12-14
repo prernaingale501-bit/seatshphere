@@ -76,6 +76,7 @@ export function TrailerPlayer({movie,cinema,onPlaybackChange}:{
  const direct=videoUrl(movie.trailerTextureUrl)??videoUrl(movie.trailerUrl)
  const youtube=youtubeId(movie.trailerUrl)
  const [useYouTube,setUseYouTube]=useState(!direct)
+ const demoTeaser=!useYouTube&&direct?.startsWith(location.origin+import.meta.env.BASE_URL+'trailers/')
  const autoplay=!!cinema
  const [requested,setRequested]=useState(autoplay)
  const [directFailed,setDirectFailed]=useState(false)
@@ -183,6 +184,13 @@ export function TrailerPlayer({movie,cinema,onPlaybackChange}:{
    update({playing:false,ready:false,loading:false,error:'This video could not be loaded.'})
   }
  }
+ function playVideo(element:HTMLVideoElement){
+  update({loading:true,error:''})
+  void element.play().catch(()=>{
+   if(element.error)return
+   update({loading:false,error:'Playback could not start. Press play to try again.'})
+  })
+ }
  function togglePlay(){
   if(useYouTube){
    if(!requested||state.error){
@@ -195,20 +203,25 @@ export function TrailerPlayer({movie,cinema,onPlaybackChange}:{
   const element=video.current
   if(!element)return
   if(!element.paused){element.pause();return}
-  update({loading:true,error:''})
-  void element.play().catch(()=>{
-   if(element.error)return
-   update({loading:false,error:'Playback could not start. Press play to try again.'})
-  })
+  playVideo(element)
  }
  function toggleMute(){
+  const muted=!state.muted
   if(useYouTube){
    const active=player.current
    if(!active)return
-   if(state.muted)active.unMute()
-   else active.mute()
-  }else if(video.current)video.current.muted=!state.muted
-  update({muted:!state.muted})
+   if(muted)active.mute()
+   else{
+    active.unMute()
+    if(cinema&&!state.playing)active.playVideo()
+   }
+  }else{
+   const element=video.current
+   if(!element)return
+   element.muted=muted
+   if(cinema&&!muted&&element.paused)playVideo(element)
+  }
+  update({muted})
  }
  function seek(time:number){
   if(useYouTube)player.current?.seekTo(time,true)
@@ -231,7 +244,7 @@ export function TrailerPlayer({movie,cinema,onPlaybackChange}:{
  return <div className={'trailer-player'+(cinema?' cinema-trailer-player':'')}>
   {!useYouTube&&direct&&!directFailed&&<video className={cinema?'cinema-video-source':'trailer-direct-video'} ref={video} crossOrigin={needsCors?'anonymous':undefined}
    src={direct} poster={movie.poster} preload={autoplay?'auto':'none'} playsInline muted={state.muted}
-   loop={autoplay&&direct.startsWith(location.origin+import.meta.env.BASE_URL+'trailers/')}
+   loop={autoplay&&demoTeaser}
    aria-label={movie.title+' trailer video'} onVolumeChange={event=>update({muted:event.currentTarget.muted})}
    onCanPlay={()=>update({ready:true,loading:false})}
    onDurationChange={event=>update({duration:Number.isFinite(event.currentTarget.duration)?event.currentTarget.duration:0})}
@@ -248,10 +261,11 @@ export function TrailerPlayer({movie,cinema,onPlaybackChange}:{
     onClick={togglePlay}>{state.playing?<Pause size={17}/>:<Play size={17}/>}
     {cinema&&<span>{state.playing?'Pause trailer':state.started?'Resume trailer':'Play trailer'}</span>}</button>}
    {cinema?<>
-    {state.muted&&state.ready&&<button className="button secondary small cinema-trailer-play" type="button" onClick={toggleMute}>
-     <Volume2 size={17}/> Enable sound
-    </button>}
-    <span className="muted compact">{movie.title} trailer</span>
+    <button className="button secondary small cinema-trailer-play" type="button" onClick={toggleMute}
+     disabled={directFailed||useYouTube&&!state.ready}>
+     {state.muted?<Volume2 size={17}/>:<VolumeX size={17}/>} {state.muted?'Enable sound':'Mute trailer'}
+    </button>
+    <span className="muted compact">{movie.title} {demoTeaser?'demo teaser':'trailer'}</span>
    </>:<>
     <input aria-label="Trailer progress" type="range" min={0} max={state.duration} step=".1" value={Math.min(state.time,state.duration)}
      onChange={event=>seek(Number(event.target.value))} disabled={!state.duration}/>
